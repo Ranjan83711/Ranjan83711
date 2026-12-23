@@ -1353,3 +1353,475 @@ Measure both overreach and under-service. A system that declines every request m
 **Lab checkpoint.** Save the two listings locally and run them to reproduce permitted tracking, referral, and denial. The exercise uses synthetic orders and has no external service or database dependency.
 
 **Next chapter** — 1.4 Done Conditions.
+
+---
+
+## 1.4 Done Conditions
+
+### 1. Introduction
+
+Imagine a librarian who promises to find the call number and availability of three books. Finding two entries is progress. Finishing the search with only two is an incomplete result. Requesting a borrower card can pause the work, and a catalogue outage can end the current attempt with a clear error. Each situation needs a different status, even though the librarian has stopped searching for the moment.
+
+A **done condition** is a rule that determines when a unit of work can transition to a terminal state and what evidence justifies its outcome. A **terminal state** has no further ordinary work scheduled for that run. A paused state is resumable. For a workflow that can end in several ways, specify both the successful completion predicate and other outcomes such as blocked, cancelled, or out of budget.
+
+[Goal Definition](#11-goal-definition) described what to achieve. [Success Criteria](#12-success-criteria) defined how to judge quality and release readiness. [Scope Limits](#13-scope-limits) constrained allowed operations. Done conditions turn those requirements into a per-run decision. Module 2 will revisit the broader mechanics of stop rules and planning budgets.
+
+> 💡 **Key Concept**  
+> Run ruk gaya aur kaam poora ho gaya alag baatein hain. Completion verify karne ke liye required evidence aur final status dono chahiye.
+
+### 2. Why Is It Required?
+
+A document assistant is asked to extract the submission deadline and eligibility rule from a synthetic tender. It finds the deadline, then reaches its page budget. If it reports “analysis complete,” a reader may assume both requirements were verified. If it keeps searching indefinitely, it wastes resources without changing the evidence available.
+
+A clear contract allows the same intermediate result to be preserved while the outcome is labeled correctly: budget exhausted, source exhausted, or awaiting more input. Downstream services can then decide whether to display a partial draft, ask for help, or retry under an authorized policy. Give success its own evidence requirement so a generated sentence such as “everything looks good” cannot close the case.
+
+### 3. Prerequisites
+
+- **Finite state.** A run carries the information needed to decide its next transition. A terminal state has no outgoing domain-work transition under ordinary execution.
+- **Predicates.** A predicate is a Boolean test over facts, such as whether required fields are represented by validated source records.
+- **Evidence provenance.** A source evidence record should identify the artifact and where the supporting text appears. A real production record also binds to the source revision.
+- **Bounded work.** Track remaining authorized work separately from quality and from external service deadlines.
+- **Idempotency.** Repeating a terminal write with the same operation identity should return the existing outcome or converge on it without duplicating effects.
+
+### 4. Internal Working
+
+1. **Declare the finish contract.** List required evidence, validation invariants, allowable terminal outcomes, and the owner of any resume or handoff.
+2. **Initialize observable state.** Record required fields, confirmed evidence, the next candidate operation, the remaining budget, and the current status.
+3. **Check before dispatch.** If all requirements are already verified, finish immediately. If work is still required but the source or the authorization budget is exhausted, persist why the run cannot continue.
+4. **Execute one bounded operation.** Consume the appropriate unit of budget and validate the returned evidence. Track source location and conflicts. An operation with no usable result can still consume time and resources.
+5. **Recheck and transition.** Validate the completion predicate after processing the result. If the last permitted operation produces the final required evidence, it satisfies success even though the remaining allowance is zero. Contradictory evidence already in scope takes precedence over success.
+6. **Finalize and expose the result.** Persist the terminal outcome and artifacts together where possible. Stop scheduling further work. For a paused run, persist the wait reason, authorized resume event, current deadlines, and state needed to continue.
+
+A simple predicate is `required_fields ⊆ verified_fields AND no_known_conflicts`. If two of three required fields have valid evidence, coverage is `2/3 ≈ 66.7%` and the completion predicate is false. A real search also needs a defined verification scope. If the task requires checking all amendments, confirming the information in an early document does not satisfy the contract until the applicable amendment set has been accounted for.
+
+### 5. Architecture and Flow Diagram
+
+```mermaid
+flowchart TD
+    I[Task contract and current state] --> C{Completion evidence valid?}
+    C -->|Yes| S[Persist completed outcome]
+    C -->|No| R{Run can do more authorized work?}
+    R -->|Yes| W[Perform one bounded operation]
+    W --> V[Validate evidence and update state]
+    V --> C
+    R -->|Wait for external event| P[Persist resumable state]
+    R -->|No source or budget| F[Persist incomplete outcome and reason]
+    P -->|Authorized resume with revalidation| C
+```
+
+The completion evaluator decides if the current evidence is sufficient. The scheduler decides whether more work is possible. The persistence layer records what the run can claim. The diagram shows the conceptual pause path. The runnable lab implements a smaller subset with explicit successful and incomplete terminal outcomes.
+
+### 6. Types and Approaches
+
+| Approach | Mechanism and advantage | Limitation and production fit |
+| --- | --- | --- |
+| Deterministic evidence predicate | Require typed evidence and apply Boolean checks. The result is reproducible. | Meaning can exceed field presence. Good for structured extraction and verified operations. |
+| Validator or rubric | Assess content quality, source support, and policy requirements. Handles nuanced outputs. | May be expensive or uncertain. Calibrate human or model judgments and keep hard invariants in code. |
+| Event-confirmed completion | Wait for a trusted downstream event such as a committed receipt. Captures real effects. | Needs replay protection, timeout policy, and a way to reconcile uncertain event delivery. |
+| Human-confirmed completion | Resume on an authenticated reviewer decision. Handles high-impact exceptions. | Adds waiting time and operational ownership. Bind approval to arguments, evidence, and expiry. |
+| Best effort with explicit partial outcome | Return verified components when time or budget runs out. Preserves useful work. | Requires a labeled incomplete response and downstream support for missing fields. |
+
+For a small workflow, a plain function can evaluate the predicate. For a longer workflow, a state machine can make waiting, retries, finalization, and recovery visible. [World Wide Web Consortium, State Chart XML](https://www.w3.org/TR/scxml/)
+
+### 7. Real-World Example
+
+A fictional tender extraction task asks for two fields from a fixed document version. The completion contract requires one supported value and a page number for each field. The lab intentionally stops once those two fields are verified in the observed pages. A production amendment-aware task would require an additional source-scope check before claiming completion. All example deadlines and requirements are fictional.
+
+For banking support, a validated complaint intake and a resolved complaint require different completion evidence. For customer support, a drafted reply and a delivered reply may require different work units and statuses. Enterprise retrieval-augmented generation (RAG) can end successfully when each material claim has sufficient support. An e-commerce assistant can require a committed receipt from an authorized order service before it reports that an operation finished.
+
+
+### 8. Implementation From Scratch
+
+💻 Save as `done_conditions.py`. Use Python 3.11 and its standard library. The fixture imitates lines extracted from a single fictional document. One step examines one page. A second distinct value for an already observed field triggers an incomplete conflict outcome even if all field names are present.
+
+```python
+import json
+from dataclasses import asdict, dataclass, replace
+from typing import Literal
+
+Status = Literal[
+    "running", "completed", "source_exhausted", "budget_exhausted", "evidence_conflict"
+]
+
+
+@dataclass(frozen=True)
+class Citation:
+    field: str
+    value: str
+    page: int
+
+
+@dataclass(frozen=True)
+class Run:
+    required: frozenset[str]
+    page_budget: int
+    pages_read: int = 0
+    evidence: tuple[Citation, ...] = ()
+    conflicts: frozenset[str] = frozenset()
+    status: Status = "running"
+
+
+def evaluate(run: Run, source_pages: int) -> Run:
+    if run.status != "running":
+        return run
+    verified = {entry.field for entry in run.evidence}
+    if run.conflicts:
+        return replace(run, status="evidence_conflict")
+    if run.required <= verified:
+        return replace(run, status="completed")
+    if run.pages_read >= source_pages:
+        return replace(run, status="source_exhausted")
+    if run.pages_read >= run.page_budget:
+        return replace(run, status="budget_exhausted")
+    return run
+
+
+def advance(run: Run, pages: tuple[str, ...]) -> Run:
+    run = evaluate(run, len(pages))
+    if run.status != "running":
+        return run
+
+    page_number = run.pages_read + 1
+    evidence = {entry.field: entry for entry in run.evidence}
+    conflicts = set(run.conflicts)
+    for line in pages[run.pages_read].splitlines():
+        field, separator, value = line.partition(":")
+        field, value = field.strip(), value.strip()
+        if not separator or field not in run.required or not value:
+            continue
+        if field in evidence and evidence[field].value != value:
+            conflicts.add(field)
+        else:
+            evidence.setdefault(field, Citation(field, value, page_number))
+
+    return evaluate(
+        replace(run, pages_read=page_number, evidence=tuple(evidence.values()),
+                conflicts=frozenset(conflicts)),
+        len(pages),
+    )
+
+
+def start(required: frozenset[str], page_budget: int) -> Run:
+    if not required or page_budget < 0:
+        raise ValueError("require at least one field and a nonnegative page budget")
+    return Run(required, page_budget)
+
+
+def summary(run: Run) -> dict:
+    found = {entry.field for entry in run.evidence}
+    return {
+        "status": run.status,
+        "pages_read": run.pages_read,
+        "evidence": [asdict(entry) for entry in run.evidence if entry.field not in run.conflicts],
+        "missing": sorted(run.required - found),
+        "conflicts": sorted(run.conflicts),
+    }
+
+
+def extract(required: frozenset[str], pages: tuple[str, ...], page_budget: int) -> dict:
+    run = start(required, page_budget)
+    while run.status == "running":
+        run = advance(run, pages)
+    return summary(run)
+
+
+def demo() -> tuple[frozenset[str], tuple[str, ...], int]:
+    return (
+        frozenset({"submission_deadline", "eligibility"}),
+        (
+            "submission_deadline: 2030-06-15T12:00:00Z",
+            "eligibility: Registered vendors",
+            "contact: Fictional procurement desk",
+        ),
+        2,
+    )
+
+
+if __name__ == "__main__":
+    print(json.dumps(extract(*demo()), indent=2))
+```
+
+```powershell
+.\.venv\Scripts\python.exe done_conditions.py
+```
+
+Expected output:
+
+```json
+{
+  "status": "completed",
+  "pages_read": 2,
+  "evidence": [
+    {"field": "submission_deadline", "value": "2030-06-15T12:00:00Z", "page": 1},
+    {"field": "eligibility", "value": "Registered vendors", "page": 2}
+  ],
+  "missing": [],
+  "conflicts": []
+}
+```
+
+Run `extract(required, pages, 1)` with the same fixture to get `budget_exhausted` and `eligibility` in `missing`. A terminal `Run` passed to `advance` is unchanged. Every continuing call consumes one page, so the maximum page count is `min(source_pages, page_budget)`. If evidence arrives on the final allowed page, completion wins over budget exhaustion. When source and budget become exhausted together without success, this lab reports source exhaustion. The parser treats nonempty labeled lines as evidence for the fixture. Real extraction must validate field types, citations, conflicting amendments, and the accessibility of the source.
+
+### 9. Framework-Based Implementation
+
+Save as `done_graph.py` beside `done_conditions.py`. Use LangGraph `1.3.5`, the same pin as earlier chapters. The graph reuses the same predicate and routes to another page only while the run is active. `END` represents graph termination. The output's domain status explains whether the task succeeded. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [LangGraph 1.3.5 release](https://pypi.org/project/langgraph/1.3.5/)
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "langgraph==1.3.5"
+.\.venv\Scripts\python.exe done_graph.py
+```
+
+```python
+import json
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from done_conditions import Run, advance, demo, start, summary
+
+
+class Input(TypedDict):
+    required: frozenset[str]
+    pages: tuple[str, ...]
+    page_budget: int
+
+
+class Output(TypedDict):
+    result: dict
+
+
+class State(Input, Output):
+    run: Run
+
+
+def initialize(state: State) -> dict:
+    return {"run": start(state["required"], state["page_budget"])}
+
+
+def read_page(state: State) -> dict:
+    return {"run": advance(state["run"], state["pages"])}
+
+
+def route(state: State) -> Literal["read_page", "finish"]:
+    return "read_page" if state["run"].status == "running" else "finish"
+
+
+def finish(state: State) -> Output:
+    return {"result": summary(state["run"])}
+
+
+def build_graph():
+    graph = StateGraph(State, input_schema=Input, output_schema=Output)
+    graph.add_node("initialize", initialize)
+    graph.add_node("read_page", read_page)
+    graph.add_node("finish", finish)
+    graph.add_edge(START, "initialize")
+    graph.add_edge("initialize", "read_page")
+    graph.add_conditional_edges(
+        "read_page", route, {"read_page": "read_page", "finish": "finish"}
+    )
+    graph.add_edge("finish", END)
+    return graph.compile()
+
+
+def run_graph(required: frozenset[str], pages: tuple[str, ...], page_budget: int) -> dict:
+    candidate = {"required": required, "pages": pages, "page_budget": page_budget}
+    limit = min(len(pages), max(0, page_budget)) + 5
+    return build_graph().invoke(candidate, config={"recursion_limit": limit})["result"]
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_graph(*demo()), indent=2))
+```
+
+The `read_page` node also handles a zero-budget or empty-source precheck without examining a page. The separate graph limit allows node overhead and bounds loop execution if the domain loop changes. It does not decide whether evidence is sufficient. A later human wait can use a persisted LangGraph interrupt and an authorized resume event. This lab uses synchronous terminal states only. [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
+
+### 10. Production-Level Implementation
+
+| Concern | Engineering decision and rationale |
+| --- | --- |
+| State and schema | Store run identifier, goal version, status, reason, source revision, budget, attempt count, and timestamps. Link evidence records to immutable source locations. |
+| Application programming interface (API) | Return a typed status and a result independently. A queued run may return Hypertext Transfer Protocol (HTTP) `202 Accepted` with a status endpoint. A finish event reports the domain outcome. |
+| Completion and persistence | Persist final result, run disposition, and a delivery outbox event in one transaction when possible. Retried notifications should reuse an idempotency key. |
+| Concurrency | Guard terminal writes with a compare-and-set state version. Bind worker leases to the run and reject stale updates so two workers cannot finalize the same run differently. |
+| Time and cost | Use a request deadline, tool timeouts, and budgets for calls or tokens. Reserve budget before parallel dispatch and distinguish late results from results accepted before the finish boundary. |
+| Human waits | Persist pending reason, required identity, approval scope, and expiry. Revalidate current policy and source versions before continuing. |
+| Observability | Record previous and new status, evidence counts, stop reason, elapsed time, and correlation identifiers. Monitor false completions and waiting runs that exceed their expected age. |
+| Security and deployment | Keep scope checks at tool boundaries and protect evidence from unauthorized readers. Test terminal invariants and replay before rollout. |
+
+A timeout after an external write can leave the outcome unknown. Reconcile using a provider receipt or idempotency key before reporting completion or repeating the write. A durable terminal state inside the agent and a confirmed side effect in another service require an explicit protocol between them.
+
+### 11. Practical Execution Walkthrough
+
+1. A user asks for the submission deadline and eligibility rule. The demo receives structured requirements and a fixed fictional source, with a budget of two page reads.
+
+   ```json
+   {
+     "required": ["submission_deadline", "eligibility"],
+     "source": "synthetic-tender-v1",
+     "page_budget": 2
+   }
+   ```
+
+2. The first page yields a deadline and its location. The evidence set remains incomplete, so the graph schedules one more step.
+3. The second page yields the eligibility rule. The success predicate becomes true when the remaining budget reaches zero. The executor ends with `completed` and exposes two evidence records.
+4. The third page remains unread. If the budget had been one, the same first-page evidence would be returned with `budget_exhausted`. No model, external retrieval, or database runs in this educational fixture. Production adapters can emit an observable transition event such as `{"from":"running","to":"completed","pages_read":2,"missing_fields":0}`.
+
+
+### 12. Failure Scenarios and Debugging
+
+| Failure and cause | Observable signal | Fix and prevention |
+| --- | --- | --- |
+| Run reports success with a missing field because it checks whether any evidence exists. | `completed` with a nonempty `missing` list. | Check the full required set. Test single-field and empty results. |
+| Last valid result is treated as failure because exhaustion is checked first. | Complete validated evidence and a zero remaining budget are labeled `budget_exhausted`. | Apply success precedence after accepting the last authorized result. Test the exact boundary. |
+| Conflicting values are silently overwritten. | Repeated source fields differ, but only the last value survives. | Keep conflict information, withhold disputed fields, and route for verification. |
+| Duplicate worker marks a run complete after cancellation. | Terminal state changes under a stale run version. | Compare the expected active state and revision in the final write. |
+| Approval wait expires but the job keeps polling. | Stale waiting age, no authorized resume, rising work count. | Use an explicit waiting deadline and record one terminal timeout disposition. |
+| External operation times out after possibly succeeding. | Missing receipt despite a recorded dispatch. | Reconcile using the original operation identifier and prevent unverified retry effects. |
+
+### 13. Advantages and Disadvantages
+
+Explicit completion predicates make case accuracy and reliability measurable. Typed outcomes keep failure and pause semantics available to callers. A monotonic budget bounds cost and latency, while terminal write preconditions make recovery easier to maintain. Access checks and evidence validation prevent a workflow from treating unauthorized or unsupported results as complete.
+
+Overly rigid predicates may increase false incompletes when valid evidence takes varied forms. External acknowledgments and human approvals add latency but can be necessary for trustworthy completion. Persisting more state increases storage and privacy responsibilities. Keep the verified artifact small and preserve only the evidence needed for reproducibility and authorized review.
+
+### 14. Alternatives and Comparison
+
+| Situation | Choose | Avoid when |
+| --- | --- | --- |
+| Extracting a fixed list of supported fields | Deterministic evidence predicate | Correctness needs conflicting sources or expert interpretation that the predicate cannot represent |
+| Waiting for a payment or notification result | Trusted receipt or reconciliation event | The receipt records only enqueueing and the user needs proof of delivery |
+| Completing nuanced policy analysis | Rubric plus judge calibration or human confirmation | A simple schema and authoritative store already decide the outcome |
+| Returning useful information after a budget limit | Explicit partial outcome with missing fields | The downstream consumer assumes all returned results are complete |
+| Pausing for approval | Durable wait and authorized resume | The task ends at preparing the review request and a separate reviewer workflow owns approval |
+
+Clarify whose unit of work is finished. A drafting workflow can complete when it produces an approved-format draft. A separate delivery workflow needs delivery evidence before it reports success.
+
+### 15. Best Practices and Common Mistakes
+
+- Model the terminal outcome explicitly. A loop returning and a task succeeding are separate observations.
+- Write the success predicate against observable evidence, and keep user-facing completion claims aligned with it.
+- Define precedence for conflicts, success on the final allowed step, scoped-source exhaustion, cancellation, and unknown external effects.
+- Treat waiting as resumable and store the authorized wake-up event. Record expiry and a defined timeout outcome.
+- Update terminal records conditionally so retries and stale workers cannot reopen or overwrite finalized work.
+- Keep the operational circuit breaker separate from domain completion. It limits execution even if success evidence remains incomplete.
+
+### 16. Interview Preparation
+
+#### Beginner · 5 questions
+
+1. **What is a done condition?** A rule establishing that the run has a terminal outcome with the appropriate evidence.
+2. **What is a terminal state?** A state from which ordinary work on that run no longer continues.
+3. **Is running out of budget success?** Only when the success predicate is already satisfied. Otherwise it is an incomplete outcome.
+4. **What is provenance?** Information identifying the source and location of a supporting fact.
+5. **How does waiting differ from ending a run?** Waiting has a defined resume event, while a terminal run schedules no further ordinary work.
+
+#### Intermediate · 5 questions
+
+1. **Why check the predicate after processing a tool response?** The final authorized response may provide the last required evidence.
+2. **What should a partial result include?** Verified artifacts, missing or disputed fields, and the reason why work stopped.
+3. **Why separate source exhaustion from budget exhaustion?** One says available sources were examined. The other says authorized exploration stopped early.
+4. **Why persist a reason code?** It supports caller behavior, debugging, metrics, and consistent retry policy.
+5. **When can a simple deterministic rule replace an agent?** When required evidence and transitions are known and observable through fixed operations.
+
+#### Advanced · 5 questions
+
+1. **How do you prevent two workers from finalizing differently?** Use an expected state version or equivalent concurrency control, and commit the artifact and transition together.
+2. **How do you handle uncertain remote effects?** Reconcile receipts with a stable idempotency key before claiming success or retrying the effect.
+3. **Why record source versions?** Earlier evidence can become obsolete after an amendment. Versioned provenance supports review and revalidation.
+4. **How should deadlines interact with approval waiting?** Define whichever clock applies to active work and which applies to reviewer wait. Enforce both according to the task contract.
+5. **What proves termination of the page-reading lab?** Each continuing step increments the page count, and the count is bounded by the smaller of source size and page budget.
+
+#### Scenario-based · 3 questions
+
+1. **A model says “done” with one unsupported material claim. What happens?** The evidence validator withholds success and routes to a repair, review, or incomplete state.
+2. **All evidence is verified on the final allowed call. What is the status?** Completed, provided there are no conflicts or other unmet requirements.
+3. **A reviewer responds after approval expired. What does the workflow do?** Reject the stale resume event and follow the defined expiry and fresh review process.
+
+#### System design · 2 questions
+
+1. **Design a long-running report generator with approvals.** Define separate draft, waiting, approved, completed, failed, and expired states. Store immutable evidence and artifact versions. Bind review to a specific draft and authorized reviewer. Resume with revalidation. Commit final state and delivery event once, and check reminder and expiry behavior with a controllable clock.
+2. **Design a bounded research assistant.** Define required claims and source scope, reserve search and token budgets before dispatch, and record provenance per finding. On each step, check conflict, completeness, and available authorized work. If incomplete, return verified pieces with the remaining gaps and a reason. Add metrics for false completion, cost per usable result, and stalled runs.
+
+**Interview explanation.** “I separate task completion from execution termination. The workflow reports success only when the contract's evidence is verified. Exhausted budget, exhausted sources, and missing approval get their own states. I persist the final artifact and reason together and make retries follow the same decision.”
+
+### 17. Hands-On Exercises
+
+| Level | Task | Hint | Expected result |
+| --- | --- | --- | --- |
+| Beginner | Reduce the demo budget to one page. | The eligibility field is on page two. | `budget_exhausted` with the deadline preserved. |
+| Intermediate | Add a required fee field without adding a source line. | Increase the budget to cover the entire source. | `source_exhausted` with the fee in `missing`. |
+| Advanced | Extend the contract to account for required amendments. | Track source revisions in addition to field names. | An artifact remains incomplete until intended source coverage is verified. |
+| Debugging | Put a different deadline on page two together with eligibility. | Check the conflict rule before successful completion. | `evidence_conflict` with the disputed deadline omitted from verified output. |
+| Production | Design idempotent terminal writes. | Combine a version precondition and unique event key. | Retrying finalization does not create a second delivery event. |
+
+**Solutions**
+
+1. Run `extract(required, pages, 1)`. Compare the status and missing list with the two-page output.
+2. Use `extract(required | {"fee"}, pages, len(pages))`. The source ends before the required set is verified.
+3. Add expected and observed source revision sets, and require both field evidence and source coverage before success. Document precedence of later valid amendments.
+4. Add `submission_deadline: 2030-06-16T12:00:00Z` to the second page. The run finishes with a conflict before claiming success.
+5. In one transaction, update the run from its expected version and insert a unique outbox record keyed by run and logical event. Read and return the committed outcome when a retry observes that the run is already finalized.
+
+### 18. Quick Revision Notes
+
+- **Successful completion:** all required evidence is valid and no applicable conflict remains.
+- **Terminal incomplete:** the run ended without satisfying the success predicate.
+- **Paused:** work waits for a defined event and can resume through authorized input.
+- **Bound:** `pages_read ≤ min(source_pages, page_budget)` in the lab.
+- **Code reminder:** `evaluate` checks conflicts and success before source and budget exhaustion.
+- **Cheat sheet:** Contract → evidence → predicate → terminal or waiting state → persisted disposition.
+
+### 19. Knowledge Check
+
+#### Multiple-choice questions
+
+1. What justifies success? A. The last model message. B. Valid evidence satisfying the completion predicate. C. A zero budget. D. An empty queue.
+2. Which state can resume on an approval event? A. Waiting. B. Completed. C. Source exhausted by default. D. Cancelled by default.
+3. What happens when the last authorized read supplies all required evidence? A. Always budget exhausted. B. Ignore the evidence. C. Completed if validation passes. D. Force another read.
+4. What is provenance? A. The user-facing prompt. B. Source and location of supporting evidence. C. Remaining budget. D. Worker process identifier.
+5. What condition bounds page reading in the lab? A. The user's confidence. B. Number of generated sentences. C. Source size and allowed page budget. D. Terminal output length.
+6. What should a partial artifact declare? A. Only the title. B. Verified fields, gaps, and the stop reason. C. Full completion. D. Private model reasoning.
+7. What prevents stale workers from overwriting a terminal state? A. A larger prompt. B. A duplicate event. C. A version or state precondition. D. A longer timeout.
+8. Which evidence confirms an external effect? A. A planned tool call. B. An unverified model assertion. C. A trusted receipt or reconciled state. D. The attempted request alone.
+9. When do conflicts outweigh successful field coverage? A. When the contract requires unambiguous verified evidence. B. Only if the input is empty. C. Never. D. Only if the runtime crashes.
+10. What does the graph's `END` indicate? A. Proof of business success. B. Graph execution termination. C. No validated fields. D. Approval.
+
+#### Conceptual questions
+
+1. How do goals, success criteria, and done conditions fit together?
+2. Why distinguish source exhaustion from a paused run?
+3. Why check success before exhaustion after processing the last result?
+4. How does scope limit the completion claim?
+5. Why should an external delivery event have an idempotency key?
+
+#### Scenario-based questions
+
+1. A document's third page is an amendment that supersedes the first two. When is early completion invalid?
+2. A remote system times out after you submit a consequential write. Which outcome should you expose while reconciling?
+3. An evaluation suite reports many runs terminating successfully in the runtime, but downstream records show missing fields. Which measurement would you add?
+
+<details>
+<summary>Answer key with explanations</summary>
+
+**Multiple choice.** 1 B, success depends on verified requirements. 2 A, waiting carries a resume path. 3 C, the last allowed step still counts. 4 B, a reader needs traceable support. 5 C, every continuation consumes a bounded page read. 6 B, callers need to know what can be relied on. 7 C, stale state cannot win the terminal update. 8 C, dispatch alone does not prove the effect. 9 A, disputed evidence cannot satisfy an unambiguous requirement. 10 B, domain status is a separate result.
+
+**Conceptual.** 1. A goal defines the outcome, success criteria measure its quality, and done conditions determine the run's transition. 2. Exhaustion is a terminal disposition for the run, while pause expects an authorized event. 3. The final authorized operation may satisfy completion. 4. The output can claim only what the authorized and verified source scope supports. 5. Retries should not deliver the same effect twice.
+
+**Scenarios.** 1. Early completion is invalid if the completion contract requires checking applicable amendments or accounting for the entire revision set. 2. Expose a pending or unknown effect and reconcile with the original operation key before finalizing. 3. Add business completion validation that requires every expected field and its provenance, and count runtime endings with missing evidence as false completions.
+
+</details>
+
+### 20. References and Further Learning
+
+- **Official specification.** Read how explicit final states and transitions are represented. [W3C State Chart XML](https://www.w3.org/TR/scxml/)
+- **Official framework documentation.** Review conditional edges, graph termination, and durable pauses. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
+- **Research.** Study how an action loop receives observations and revises subsequent actions. [ReAct](https://arxiv.org/abs/2210.03629)
+- **Open-source repository.** Explore graph examples and runtime implementations. [LangGraph on GitHub](https://github.com/langchain-ai/langgraph)
+- **Free engineering article.** Compare workflows that follow explicit logic with agents that select actions dynamically. [Anthropic, Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+
+---
+
+**Lab checkpoint.** Save the two listings locally. Reproduce completed, budget-exhausted, source-exhausted, and conflict outcomes using the fictional tender. This lab requires no database or external credentials.
+
+**Next chapter** — 1.5 Edge Cases.
