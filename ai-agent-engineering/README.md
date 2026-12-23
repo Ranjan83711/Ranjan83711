@@ -97,12 +97,12 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**1 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**2 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
 - [x] 1.1 [Goal Definition](module-01-task-framing.md#11-goal-definition)
-- [ ] 1.2 Success Criteria
+- [x] 1.2 [Success Criteria](module-01-task-framing.md#12-success-criteria)
 - [ ] 1.3 Scope Limits
 - [ ] 1.4 Done Conditions
 - [ ] 1.5 Edge Cases
