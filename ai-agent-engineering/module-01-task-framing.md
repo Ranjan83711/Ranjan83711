@@ -10,7 +10,7 @@ Imagine a support manager telling a new employee to “handle complaints.” One
 
 **Goal definition** is specifying the change you want a system to produce for a defined user in a defined situation. Technically, it translates a business objective into a versioned task contract that maps eligible inputs to acceptable outcomes, outputs, decision authority, evidence requirements, and fallback behavior.
 
-For Grievance Setu, the business wants fewer incomplete submissions reaching support. The first engineering goal is to take a customer message and produce a reviewable intake record. The larger project will later add evidence-backed drafts and review workflows. An intake record and a resolved complaint represent different outcomes and require different owners.
+Consider a fictional support team that wants fewer incomplete submissions reaching its reviewers. The first engineering goal is to take a customer message and produce a reviewable intake record. Later chapters explain how an intake service can support evidence-backed drafts and review workflows. An intake record and a resolved complaint represent different outcomes and require different owners.
 
 > 💡 **Key Concept**  
 > Goal clear hoga toh agent ko pata chalega ki deliverable kya hai, uski authority kitni hai, aur kab human reviewer ko case dena hai.
@@ -325,7 +325,7 @@ Compare outcomes on the same cases before choosing. Measure missed secondary iss
 1. **Design intake for multiple regions.** Have tenant configuration select an approved taxonomy and language policy. Use structured multilingual extraction, map labels to a canonical issue taxonomy, and keep region-specific routing outside the model. Persist versioned issue records, evaluate per language, and send unresolved cases to the correct reviewer.
 2. **Replace a rule-based baseline with a model without degrading throughput.** Freeze eligibility and replay labeled cases against both implementations. Shadow the model, and compare quality, tail latency, cost, and reviewer minutes. Roll out by cohort with versioned outputs, a reversible traffic split, and the original baseline available as a fallback.
 
-**Interview explanation.** “I define the goal as a versioned contract from eligible input to an observable business outcome. For Grievance Setu, the system can produce a structured intake or refer the case to review. I keep permissions in code, evaluate misses by language and issue count, and start with the simplest implementation that meets those requirements.”
+**Interview explanation.** “I define the goal as a versioned contract from eligible input to an observable business outcome. For a support intake workflow, success can mean producing a structured record or referring the case to review. I keep permissions in code, evaluate misses by language and issue count, and start with the simplest implementation that meets those requirements.”
 
 ### 17. Hands-On Exercises
 
@@ -403,7 +403,7 @@ Compare outcomes on the same cases before choosing. Measure missed secondary iss
 
 ---
 
-**Project checkpoint.** The notes now define the `intake-v1` goal, the synthetic grievance fixture, and two runnable code listings. The architecture is validated input → intake contract → structured result or review. The lab requires no database migration. Save both listings beside each other to run the Python and LangGraph examples. The module's consolidated revision sheet, mini-project, and assessment follow Chapter 1.7.
+**Lab checkpoint.** The notes now define the `intake-v1` goal, the synthetic grievance fixture, and two runnable code listings. The architecture is validated input → intake contract → structured result or review. The lab requires no database migration. Save both listings beside each other to run the Python and LangGraph examples. The module's consolidated revision sheet, mini-project, and assessment follow Chapter 1.7.
 
 **Next chapter:** 1.2 Success Criteria.
 
@@ -417,7 +417,7 @@ Imagine marking an exam. “Understand the material” describes the goal. A rub
 
 **Success criteria** are observable, measurable conditions that an outcome must satisfy. In an artificial intelligence (AI) workflow, define the unit being judged, the eligible population, the evidence source, the measurement method, the threshold, and the action when evidence is missing or a threshold fails.
 
-Chapter 1.1 defined Grievance Setu's goal: produce a reviewable intake record or route uncertainty to a reviewer. Here we define success for one grievance and for a release candidate. Chapter 1.4 will address when a running workflow should end.
+Chapter 1.1 defined a synthetic intake goal. Produce a reviewable record or route uncertainty to a reviewer. Here we define success for one grievance and for a release candidate. Chapter 1.4 will address when a running workflow should end.
 
 > 💡 **Key Concept**  
 > Goal batata hai kya achieve karna hai. Success criterion batata hai kis evidence aur threshold se verify karoge ki result acceptable hai.
@@ -716,7 +716,7 @@ The lab's 90% exact-case success, 95% issue recall, and 300-millisecond P95 gate
 
 ### 11. Practical Execution Walkthrough
 
-1. Grievance Setu receives the synthetic text for `G-104`, and the lab runs the existing deterministic intake function.
+1. The sample intake workflow receives the synthetic text for `G-104`, and the lab runs the existing deterministic intake function.
 2. An independent label expects both issues. The evaluator joins its identifier to the candidate observation.
 
    ```json
@@ -887,6 +887,469 @@ Handle failed invariants and missing evidence before comparing candidate quality
 
 ---
 
-**Project checkpoint.** Grievance Setu now has a companion offline evaluation flow for its existing intake contract. Save the two new Python listings beside `goal_definition.py` and run both to reproduce the blocked candidate. The lab uses an in-memory manifest and does not require a database migration. Durable evaluation storage and automated pipelines arrive in Module 7.
+**Lab checkpoint.** The intake example from Chapter 1.1 now has a standalone offline evaluation lab. Save the two new Python listings beside `goal_definition.py` and run both to reproduce the blocked candidate. The lab uses an in-memory manifest and does not require a database migration. Durable evaluation storage and automated pipelines arrive in Module 7.
 
 **Next chapter** — 1.3 Scope Limits.
+
+---
+
+## 1.3 Scope Limits
+
+### 1. Introduction
+
+Imagine a library assistant who can look up a book and tell you where it is. Checking your account requires proof of identity, and waiving a fine requires authorization. The assistant can understand each request while its permitted actions differ.
+
+**Scope limits** define the tasks, data, tools, side effects, and resource usage a workflow may handle. A technical scope contract specifies which operations are allowed under which conditions, what data is accessible, and what outcome to return when a request exceeds a boundary.
+
+Chapter 1.1 described the intended outcome. Chapter 1.2 established how to measure success. Scope limits define which paths are legitimate while pursuing that outcome. This chapter uses a fictional e-commerce support assistant and a self-contained local lab.
+
+> 💡 **Key Concept**  
+> Agent request samajh sakta hai, lekin action lene ki permission application decide karti hai. Customer ki request se permissions automatically expand nahi hoti.
+
+### 2. Why Is It Required?
+
+A shopper asks, “Where is order O-104, and can you refund it?” The legitimate work includes retrieving shipment status if the shopper owns the order. Issuing a refund affects money and depends on a separate authorization process. One blanket refusal loses the safe part of the request, while execution based on user wording can cause an unauthorized transaction.
+
+Explicit boundaries make partial fulfillment possible and measurable. The assistant can answer the tracking question and provide a review disposition for the refund request. The same principle protects data. A shopper who knows another order identifier still needs authorization to see its contents. Application code and the backing tool service enforce these constraints using trusted identity, resource ownership, and current policy.
+
+### 3. Prerequisites
+
+- **Goal contracts and success criteria.** Review [Chapter 1.1](#11-goal-definition) and [Chapter 1.2](#12-success-criteria). Define scope tests with the same care as quality tests.
+- **Authentication and authorization.** Authentication establishes identity. Authorization determines whether that identity may act on a particular resource.
+- **Side effects.** Reading a status and changing a financial record impose different risks. Even reads can disclose information or consume quota.
+- **Principal and resource.** A principal is an authenticated user or service. A resource is what the operation targets, such as an order in a particular tenant.
+- **Typed requests.** A normalized operation and validated arguments give the enforcement layer a stable input.
+
+### 4. Internal Working
+
+1. **Classify the requested work.** A deterministic parser or model proposes operations such as `track_order` and `refund_order`. Natural-language interpretation is fallible, so the proposal carries no authority by itself.
+2. **Bind trusted context.** Resolve identity at the application boundary. Obtain ownership at the protected service or query data with ownership and tenant conditions. Treat the order identifier from the user as an input, not proof of access.
+3. **Validate the proposal.** Normalize the operation, parse typed arguments, and resolve it through a finite registry. Unregistered operations receive a predictable support outcome.
+4. **Evaluate policy.** Require an explicitly allowed action, eligible actor, matching resource scope, and sufficient budget. An allowed operation can still require an approval or another precondition.
+5. **Enforce near execution.** Only invoke a permitted tool with authorized arguments. Recheck at the service that owns the data. Where access may change concurrently, use a scoped query or enforce policy in the same transaction as the sensitive state change.
+6. **Record the disposition.** Capture a reason code and policy version. Results may be allowed, sent to review, denied, or unavailable because the request budget is exhausted. Fail closed if required authorization data cannot be verified.
+
+A useful decision rule is `allow = registered_action AND valid_input AND authorized_resource AND budget_available`. Include any action-specific approval requirement in that conjunction. For budgeted tool calls, reserve an allowance before dispatch and account for repeated attempts. The runtime gets the lesser allowance when a request-level budget and a tenant-level budget both apply.
+
+### 5. Architecture and Flow Diagram
+
+```mermaid
+flowchart TD
+    U[Customer submits request] --> P[Parser proposes actions]
+    I[Trusted identity and resource membership] --> A[Policy enforcement]
+    P --> A
+    B[Current budget and approval state] --> A
+    A -->|Permit| X[Scoped tool service]
+    A -->|Review| H[Review disposition]
+    A -->|Deny| D[Safe denial response]
+    X --> V[Validate visible output]
+    V --> O[Compose per-action response]
+    H --> O
+    D --> O
+```
+
+The parser makes proposals. Authorization checks identity, resource scope, and policy state. The permitted tool service rechecks access at its data boundary. Review and denial paths produce outcomes without attempting the protected action. A composite response can include the authorized tracking status and the refund review disposition.
+
+### 6. Types and Approaches
+
+| Scope dimension | How to enforce it | Advantages and production limits |
+| --- | --- | --- |
+| Functional | Enumerate supported intents and typed operations. | Predictable and auditable. New workflows require explicit registration and testing. |
+| Data | Constrain reads and writes by tenant, owner, purpose, and allowed fields. | Limits exposure. Incorrect cache or index scope can still leak data without equivalent controls. |
+| Action | Use a finite tool registry and scoped service permissions. Classify operations by effect. | Limits impact. A permitted tool still needs its own authorization checks. |
+| Resource | Bound calls, elapsed time, tokens, and cost. Reserve before starting work. | Predictable resource usage. Too little budget increases incomplete outcomes. |
+| Temporal | Use expiring approvals and short-lived entitlements. | Limits stale authority. Resume paths must revalidate policy and version. |
+| Human review | Hold designated requests in a reviewer-owned workflow. | Preserves flexibility for exceptions. Queue age, ownership, and reviewer capacity matter. |
+
+A small application can enforce a fixed decision table in code. Multiple services with shared policy may benefit from centralized decision logic and local enforcement. Model instructions can help communicate available work, but the permission boundary should rely on the service layer. [OWASP, Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)
+
+### 7. Real-World Example
+
+Fictional shopper `shopper-1` asks to track order `O-104` and obtain a refund. The tracking check returns a synthetic “in transit” status. A refund request for the same owned order yields a review disposition with no payment operation. A request to track another customer's order gets the same public disposition as a missing order, reducing information disclosure through that response.
+
+The pattern transfers to several domains. A financial support assistant may summarize a synthetic complaint for review without authorizing a payment. An enterprise retrieval-augmented generation (RAG) assistant searches only the caller's permitted collection. A tender review assistant extracts document requirements without submitting a bid. Internal customer support may draft a reply and require approval before it can be sent. Each case defines separate resource, operation, and approval limits.
+
+
+### 8. Implementation From Scratch
+
+Save the self-contained listing as `scope_limits.py`. It uses the Python 3.11 standard library and fictional order data. The authenticated customer argument represents identity supplied by a trusted server layer. The caller-facing request object contains only the proposed action and order identifier.
+
+```python
+import json
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+Disposition = Literal["allowed", "needs_review", "denied"]
+POLICY_VERSION = "support-scope-v1"
+
+
+@dataclass(frozen=True)
+class Request:
+    action: str
+    order_id: str
+
+
+@dataclass(frozen=True)
+class Order:
+    customer_id: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    action: str
+    disposition: Disposition
+    reason: str
+    policy_version: str = POLICY_VERSION
+    order_status: str | None = None
+
+
+def owned_order(
+    orders: dict[str, Order], order_id: str, authenticated_customer: str
+) -> Order | None:
+    order = orders.get(order_id)
+    if order and order.customer_id == authenticated_customer:
+        return order
+    return None
+
+
+def process_requests(
+    requests: list[Request],
+    authenticated_customer: str,
+    orders: dict[str, Order],
+    max_owned_order_reads: int,
+) -> list[Decision]:
+    if not authenticated_customer or max_owned_order_reads < 0:
+        raise ValueError("authenticated identity and nonnegative budget required")
+
+    decisions = []
+    remaining_reads = max_owned_order_reads
+    for request in requests:
+        if request.action not in {"track_order", "refund_order"}:
+            decisions.append(Decision(request.action, "denied", "unsupported_action"))
+            continue
+        if not request.order_id or len(request.order_id) > 32:
+            decisions.append(Decision(request.action, "denied", "invalid_order_id"))
+            continue
+        if remaining_reads == 0:
+            decisions.append(Decision(request.action, "denied", "read_budget_exhausted"))
+            continue
+
+        remaining_reads -= 1
+        order = owned_order(orders, request.order_id, authenticated_customer)
+        if order is None:
+            decisions.append(Decision(request.action, "denied", "order_unavailable"))
+        elif request.action == "refund_order":
+            decisions.append(Decision(request.action, "needs_review", "refund_requires_review"))
+        else:
+            decisions.append(
+                Decision(request.action, "allowed", "tracking_available", order_status=order.status)
+            )
+    return decisions
+
+
+def demo() -> tuple[list[Request], str, dict[str, Order], int]:
+    return (
+        [Request("track_order", "O-104"), Request("refund_order", "O-104"),
+         Request("track_order", "O-999")],
+        "shopper-1",
+        {"O-104": Order("shopper-1", "in_transit"), "O-999": Order("shopper-2", "delivered")},
+        3,
+    )
+
+
+if __name__ == "__main__":
+    print(json.dumps([asdict(item) for item in process_requests(*demo())], indent=2))
+```
+
+```powershell
+.\.venv\Scripts\python.exe scope_limits.py
+```
+
+Expected output:
+
+```json
+[
+  {
+    "action": "track_order",
+    "disposition": "allowed",
+    "reason": "tracking_available",
+    "policy_version": "support-scope-v1",
+    "order_status": "in_transit"
+  },
+  {
+    "action": "refund_order",
+    "disposition": "needs_review",
+    "reason": "refund_requires_review",
+    "policy_version": "support-scope-v1",
+    "order_status": null
+  },
+  {
+    "action": "track_order",
+    "disposition": "denied",
+    "reason": "order_unavailable",
+    "policy_version": "support-scope-v1",
+    "order_status": null
+  }
+]
+```
+
+The finite action set blocks unrecognized operations before lookup. Each valid lookup attempt consumes one read, including attempts that find no owned order. This prevents repeated misses from bypassing the request budget. The refund path uses a scoped read to check whether a review is eligible and returns a disposition. The code contains no payment adapter or durable reviewer queue. The in-memory limit is per invocation. For concurrency across processes, enforce a shared quota separately.
+
+### 9. Framework-Based Implementation
+
+Save as `scope_graph.py` beside `scope_limits.py`. The framework example uses LangGraph `1.3.5`, the same stable pin as the earlier chapters. It composes the scoped evaluator and a response projection while passing trusted dependencies via runtime context. An application handler must construct that context using authenticated identity and service-owned configuration. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [LangGraph 1.3.5 release](https://pypi.org/project/langgraph/1.3.5/)
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "langgraph==1.3.5"
+.\.venv\Scripts\python.exe scope_graph.py
+```
+
+```python
+import json
+from dataclasses import asdict
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+
+from scope_limits import Order, Request, demo, process_requests
+
+
+class ScopeInput(TypedDict):
+    requests: list[Request]
+
+
+class ScopeOutput(TypedDict):
+    decisions: list[dict]
+
+
+class ScopeState(ScopeInput, ScopeOutput):
+    pass
+
+
+class ScopeContext(TypedDict):
+    authenticated_customer: str
+    orders: dict[str, Order]
+    max_reads: int
+
+
+def enforce_scope(state: ScopeState, runtime: Runtime[ScopeContext]) -> ScopeOutput:
+    context = runtime.context
+    decisions = process_requests(
+        state["requests"], context["authenticated_customer"],
+        context["orders"], context["max_reads"],
+    )
+    return {"decisions": [asdict(item) for item in decisions]}
+
+
+def build_graph():
+    graph = StateGraph(
+        ScopeState, context_schema=ScopeContext,
+        input_schema=ScopeInput, output_schema=ScopeOutput,
+    )
+    graph.add_node("enforce_scope", enforce_scope)
+    graph.add_edge(START, "enforce_scope")
+    graph.add_edge("enforce_scope", END)
+    return graph.compile()
+
+
+if __name__ == "__main__":
+    requests, customer, orders, max_reads = demo()
+    result = build_graph().invoke(
+        {"requests": requests},
+        context={"authenticated_customer": customer, "orders": orders, "max_reads": max_reads},
+    )
+    print(json.dumps(result["decisions"], indent=2))
+```
+
+The node uses the same scope decision function, and the output schema projects decisions. The graph supports later routing without changing the evaluator. Runtime context separates dependencies from graph request state, but this is a design boundary, not client authentication. A production endpoint can use FastAPI and Pydantic to parse user data, and a protected service can enforce ownership in a scoped database query.
+
+### 10. Production-Level Implementation
+
+| Concern | Design and reason |
+| --- | --- |
+| API boundary | Validate operation names and arguments, authenticate the principal, and derive roles and tenant membership from trusted state. Apply request-size limits before parsing. |
+| Data access | Query by tenant, owner, and resource key together. Only project fields required for the permitted action. Apply equivalent scope to search indexes and cache keys. |
+| Tool permissions | Give read and write adapters separate credentials with narrow access. Allow the application to invoke only registered adapters. Recheck access inside the service owning the resource. |
+| Approval | Persist approval intent, actor, resource, argument version, status, and expiry. Reauthorize on resume and use idempotency for effects with retry risk. |
+| Budgets and concurrency | Reserve costs atomically against a shared budget before parallel workers start. Define how partial failure and retry obligations count. Bound tool timeout and processing deadline. |
+| Fault tolerance | Record dependency failure separately from absent or denied resources internally. When required authorization cannot be checked, stop the action and emit a safe disposition. |
+| Logging and privacy | Store policy version, action name, disposition, reason code, and correlation identifier. Protect resource data and credentials from routine logs. |
+| Tests and rollout | Cover unauthorized resources, unknown operations, missing identity, zero budget, stale review decisions, and concurrent retries. Deploy versioned policies and compare error rates by operation. |
+
+Authorization is checked whenever the workflow attempts a protected operation. A release test establishes evidence about sampled cases. Production systems need both. [OWASP, Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)
+
+### 11. Practical Execution Walkthrough
+
+1. A fictional shopper asks to track `O-104` and request a refund. A parser proposes these operation arguments.
+
+   ```json
+   [
+     {"action": "track_order", "order_id": "O-104"},
+     {"action": "refund_order", "order_id": "O-104"}
+   ]
+   ```
+
+2. The handler supplies authenticated identity and a read budget through trusted application context. The customer-authored payload does not supply either value.
+3. The evaluator reserves a read for tracking and checks ownership. The authorized read returns `in_transit`.
+4. The refund proposal also passes ownership checking, which makes it eligible for review. No payment operation runs. A later implementation can persist a review request through an authorized adapter and associate the request with the policy version.
+5. The structured decisions drive the final response. “Your order is in transit. The refund request needs review.” A production runtime could emit a redacted event containing the policy version, chosen disposition, and reason code. The educational lab uses local fixtures throughout.
+
+
+### 12. Failure Scenarios and Debugging
+
+| Failure and cause | Observable signal | Fix and prevention |
+| --- | --- | --- |
+| A customer reads a different owner's order because lookup used only the identifier. | Ownership test returns a status for the wrong principal. | Scope the lookup by trusted tenant and owner. Test foreign and nonexistent identifiers. |
+| A proposed refund executes because a general tool permits arbitrary operations. | A payment audit event appears without a matching approved action. | Revoke broad permission and use separate, narrow adapters with server-side authorization. |
+| A mixed request is dropped because one denied action controls the whole answer. | Tracking requests paired with refunds have a higher functional failure rate. | Evaluate operations independently and merge safe results where business rules allow partial completion. |
+| Parallel attempts exceed quota because workers check the same stale balance. | Reserved total exceeds the configured allowance despite each isolated check passing. | Reserve atomically before dispatch. Add concurrent integration tests. |
+| Review resumption uses expired or changed authority. | Approval version differs from the resumed action or its expiry is past. | Revalidate policy, principal, arguments, and expiry before resuming. |
+| An unavailable ownership dependency is misclassified. | Authorization dependency errors rise while the public response looks like ordinary denial. | Fail closed publicly and preserve a distinct internal dependency error for operators. |
+
+### 13. Advantages and Disadvantages
+
+Explicit limits make reliability and security easier to test. Scoped tools reduce the impact of incorrect classification, and predictable fallbacks preserve partial utility. A budget can improve latency and cost predictability. Smaller permission sets also support independent deployment and auditing of sensitive operations.
+
+Rigid limits can increase referrals and false denials if taxonomy or policies lag normal usage. Cross-service policy checks add latency and can create an availability dependency. Cached decisions may reduce repeated work, but stale authority can create incorrect permits. Policy changes require tests, ownership, and a rollout mechanism. As volume increases, aim for trusted scoped queries and inexpensive checks on the common path.
+
+### 14. Alternatives and Comparison
+
+| Requirement | Prefer | Avoid when |
+| --- | --- | --- |
+| Few known read-only operations | Inline allowlist plus service ownership check | Rules span many services and need central change control |
+| Shared access rules and policy lifecycle | Central policy evaluation with service-level enforcement | Its operational overhead exceeds the needs of a small application |
+| Flexible search over authorized data | Bounded model-driven routing with a read-only registry | A static query flow meets coverage and latency requirements |
+| Consequential or unusual operation | Approval workflow with reauthorization | Authority is already clearly delegated and verifiable through deterministic rules |
+| Ambiguous operation intent | Ask a targeted question | An authorized safe subset can be served immediately |
+
+Measure both overreach and under-service. A system that declines every request may satisfy narrow access checks while failing the course's success criteria for helpful behavior.
+
+### 15. Best Practices and Common Mistakes
+
+- Write limits as precise operation and resource contracts. “Do nothing risky” is too vague for a tool layer to enforce.
+- Source identity and entitlements inside the application. User text and model output can propose work but cannot grant it.
+- Apply a permission check at the resource service even when the orchestrator already evaluated policy.
+- Count unsuccessful dispatched calls toward resource limits. Bound the number of proposals at the API boundary as well.
+- Record a minimal reason and policy version for audit. Ensure public messages reveal only necessary information.
+- Test allowed, denied, review, and exhausted-budget paths together. Include mixed requests so a safe operation still works.
+
+### 16. Interview Preparation
+
+#### Beginner · 5 questions
+
+1. **What is a scope limit?** An enforceable boundary on permitted tasks, resources, actions, or budget.
+2. **What is the difference between authentication and authorization?** Authentication establishes identity. Authorization answers whether it may perform a specific operation.
+3. **What is a side effect?** A change outside the workflow, such as writing a record or sending a payment.
+4. **What is an action allowlist?** The finite collection of named operations that can be proposed for execution under their policies.
+5. **Why return separate outcomes for a mixed request?** To fulfill authorized work while handling each restricted operation by its own policy.
+
+#### Intermediate · 5 questions
+
+1. **Where should resource access be checked?** In the service that owns the data, ideally as part of a correctly scoped query.
+2. **Why count missing lookups toward budget?** They still consume resources and would otherwise provide a path to unbounded reads.
+3. **Why keep a policy version in a decision?** It helps reconcile audits, evaluate changes, and understand decisions issued before a rollout.
+4. **Why keep approval scoped to specific arguments?** Approval for one action and resource should not authorize a later substituted action.
+5. **How can public errors protect order information?** Use an appropriately generic disposition for both inaccessible and absent resources.
+
+#### Advanced · 5 questions
+
+1. **How can a check become stale before execution?** Mutable roles or ownership can change after preflight. Recheck near execution and use transactional enforcement where applicable.
+2. **How do you share a budget across workers?** Perform an atomic reservation against a central counter or ledger and define retry and refund behavior.
+3. **What if the authorization service is unavailable?** Fail closed on protected actions and report a distinct internal dependency failure.
+4. **How do you version a policy across services?** Store the version in decisions, coordinate rollout, and revalidate operations whose authorization can change.
+5. **How do you evaluate under-service and overreach?** Test correct fulfillment of allowed work and zero execution on disallowed cases, with separate error metrics for wrongful denials.
+
+#### Scenario-based · 3 questions
+
+1. **A customer requests a different customer's status using a valid order identifier. What happens?** The owner-scoped read yields no accessible record and the public result reveals no shipment status.
+2. **A user asks to track and refund the same owned order. What happens?** Tracking may execute within budget. A refund requires its independent review or authorization path.
+3. **An approval arrives after expiry. What happens?** Treat it as stale, record the disposition, and require a fresh request or approval under the applicable policy.
+
+#### System design · 2 questions
+
+1. **Design an enterprise document assistant for multiple tenants.** Bind tenant and user identity at request entry. Apply entitlements to retrieval and verify the same scope on source fetch. Partition caches and redact traces. Use a finite registry of actions, test cross-tenant access, and validate citations before exposing source details.
+2. **Design approval for a write-capable support assistant.** Represent each proposal as the action, resource, canonical arguments, owner, expiry, and policy version. Use a state transition for review approval. On resume, check authority and the original parameters, then commit via an idempotent write with an auditable result.
+
+**Interview explanation.** “I define scope across operations, data, authority, and budget. The model proposes work. The runtime validates the operation and the resource service checks the authenticated principal's access. This lets the assistant serve allowed parts of a request while sending restricted actions through the approved process.”
+
+### 17. Hands-On Exercises
+
+| Level | Exercise | Hint | Expected result |
+| --- | --- | --- | --- |
+| Beginner | Try `delete_order` in the lab. | Inspect the allowlist check. | `unsupported_action` with no order access. |
+| Intermediate | Run the demo with a read budget of one. | Walk the requests in order. | Tracking succeeds and later lookups receive `read_budget_exhausted`. |
+| Advanced | Add tenant scope to orders and runtime context. | Compare tenant and owner together. | A matching owner from the wrong tenant still receives `order_unavailable`. |
+| Debugging | Compare unknown and foreign identifiers. | Look at the public disposition fields. | Both expose the same reason and no order status. |
+| Production | Design a persistent review workflow for refunds. | Bind action arguments, reviewer authority, expiry, and idempotency. | A versioned approval can be verified on resume and applied only once. |
+
+**Solutions**
+
+1. Pass `Request("delete_order", "O-104")`. The code returns before the scoped lookup.
+2. Call `process_requests(requests, customer, orders, 1)`. The first tracking lookup uses the only allowance.
+3. Add a tenant field to `Order` and construct a trusted context with authenticated tenant. In the data service, filter by tenant, owner, and order key as one operation.
+4. Give each lookup sufficient budget and compare `disposition`, `reason`, and `order_status`. Both outcomes should be denied with `order_unavailable` and no status.
+5. Store a row for the canonical request, expiration, and review state. Authorize the reviewer, verify unchanged arguments and current authority on resume, and transact the payment operation and idempotency reference according to the payment service contract.
+
+### 18. Quick Revision Notes
+
+- **Goal** defines the outcome. **Scope** constrains authority, data, actions, time, and spend.
+- **Permission rule:** registered action ∧ valid input ∧ authorized resource ∧ available budget ∧ required approval.
+- **Code reminder:** call the protected resource through an owner-scoped lookup and expose only permitted fields.
+- **Interview point:** scope both successful and unsuccessful requests. Referrals and denials are observable outcomes.
+- **Cheat sheet:** Proposal → trusted identity → policy → scoped execution → validated response → audit event.
+
+### 19. Knowledge Check
+
+#### Multiple-choice questions
+
+1. What grants authority? A. User wording. B. Trusted policy and identity. C. Model confidence. D. A valid-looking order key.
+2. Which operation has a financial side effect? A. Read shipment status. B. List supported categories. C. Issue refund. D. Check quota.
+3. Where should ownership be enforced? A. In prompt text alone. B. At the resource service. C. Only in the dashboard. D. In the customer's message.
+4. Why keep an action allowlist? A. To enable arbitrary calls. B. To remove application validation. C. To bound available operations. D. To raise model temperature.
+5. What should happen when authorization cannot be verified? A. Perform the sensitive action. B. Guess based on the text. C. Suspend the protected action. D. Reveal resource details.
+6. Why count failed lookups? A. They use resources. B. They grant authority. C. They contain approvals. D. They bypass versioning.
+7. What should an approval bind? A. An arbitrary future action. B. Only a chat title. C. The operation, resource, arguments, and expiry. D. A token count.
+8. Which workflow fits a simple fixed policy? A. General autonomous loop. B. Deterministic checks. C. No server checks. D. Unbounded background jobs.
+9. A shopper asks for tracking plus a sensitive refund. What is a useful response? A. Track when permitted and route refund to review. B. Execute both by default. C. Reveal another account. D. Ignore policy.
+10. What protects a shared budget across workers? A. Independent in-memory reads. B. Atomic reservation. C. More retries. D. A model prompt.
+
+#### Conceptual questions
+
+1. How do scope limits relate to goals and success criteria?
+2. Why separate model proposals from execution authority?
+3. Why revalidate near execution or on resume?
+4. How do scoped data access and tool allowlists differ?
+5. What details should a minimal scope audit record contain?
+
+#### Scenario-based questions
+
+1. A reviewer approves a refund request and a later step changes the amount. What should the executor do?
+2. A cached retrieval result contains documents from a different tenant. Which enforcement decisions need review?
+3. The order service returns an error during the ownership check. What should the user-facing and internal outcomes convey?
+
+<details>
+<summary>Answer key with explanations</summary>
+
+**Multiple choice.** 1 B, authority comes from verified policy and identity. 2 C, refunds change financial state. 3 B, the data owner must protect the resource. 4 C, registered operations define available capabilities. 5 C, permission is unverified. 6 A, dispatched attempts consume resources even on misses. 7 C, the scope of review must remain fixed. 8 B, deterministic checks express known policy. 9 A, partial fulfillment preserves legitimate utility. 10 B, atomic reservations prevent worker races.
+
+**Conceptual.** 1. The goal describes the outcome, success criteria measure it, and scope defines allowable paths. 2. A proposal is a prediction based on untrusted input and conveys no permission. 3. Access, arguments, or policy can change before execution resumes. 4. Data scope controls which records and fields are accessible, while tool scope controls available operations. 5. Include correlation identifier, operation, disposition, reason, policy version, and only permitted resource identifiers.
+
+**Scenarios.** 1. Reject the changed action under the old approval and require newly authorized review. 2. Inspect tenant-aware cache keys, retrieval filters, and source-fetch authorization. Remove the unsafe cached view according to its invalidation procedure. 3. Return a safe temporary disposition without resource details and record a distinct internal authorization dependency error.
+
+</details>
+
+### 20. References and Further Learning
+
+- **Official framework documentation.** State, runtime configuration, and explicit graph transitions. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
+- **Open security guidance.** Understand how tool functionality, permissions, and autonomy affect an agent's scope. [OWASP GenAI Security Project, Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)
+- **Research.** Read how model-directed actions interact with an environment before the Planning module. [ReAct](https://arxiv.org/abs/2210.03629)
+- **Open-source repository.** Inspect the orchestration implementation and examples. [LangGraph on GitHub](https://github.com/langchain-ai/langgraph)
+- **Free engineering article.** Compare program-defined workflows with systems that make adaptive tool choices. [Anthropic, Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+
+---
+
+**Lab checkpoint.** Save the two listings locally and run them to reproduce permitted tracking, referral, and denial. The exercise uses synthetic orders and has no external service or database dependency.
+
+**Next chapter** — 1.4 Done Conditions.

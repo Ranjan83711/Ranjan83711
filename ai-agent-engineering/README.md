@@ -1,6 +1,6 @@
 # AI Agent Engineering — Zero to Production
 
-Build **Grievance Setu**, a production-oriented grievance assistant, while preparing for artificial intelligence (AI) engineering interviews. The course assumes working knowledge of Python, machine learning, and large language models (LLMs). Each completed chapter lives in its module's Markdown file.
+An independent, open learning program for building production-oriented artificial intelligence (AI) agents and preparing for technical interviews. Readers with working knowledge of Python, machine learning, and large language models (LLMs) can follow the course using the notes and fictional fixtures in this repository. The chapters use standalone labs and draw on several domains. The reference architecture shows how the techniques fit together in a fictional customer support workflow.
 
 ## 1. Table of contents
 
@@ -30,7 +30,7 @@ The [chapter index and progress tracker](#7-chapter-index-and-progress-tracker) 
 
 ## 3. Twelve-week roadmap
 
-| Week | Topics | Grievance Setu milestone | Study | Build |
+| Week | Topics | Practice milestone | Study | Build |
 | --- | --- | --- | ---: | ---: |
 | 1 | Module 1, Task Framing | Define goals, boundaries, success criteria, and failure cases | 5 h | 5 h |
 | 2 | Module 2, Planning | Implement bounded plans, fallback, and termination | 5 h | 6 h |
@@ -47,7 +47,7 @@ The [chapter index and progress tracker](#7-chapter-index-and-progress-tracker) 
 
 ## 4. Estimated effort
 
-Budget **60 hours for study and 90 hours for implementation**, or **150 hours total**. These are planning estimates for one pass through the material and main labs. Allow extra time for every interview question and optional exercise. The weekly schedule assumes roughly 10–15 hours around internship commitments.
+Budget **60 hours for study and 90 hours for implementation**, or **150 hours total**. These are planning estimates for one pass through the material and main labs. Allow extra time for every interview question and optional exercise. The weekly schedule assumes roughly 10–15 hours each week.
 
 ## 5. Windows development setup
 
@@ -66,7 +66,7 @@ python -m venv .venv
 4. From Module 4 onward, use Windows Subsystem for Linux 2 (WSL 2) or Linux containers for PostgreSQL, Redis, and Celery workers. If needed, run `wsl --install` in elevated PowerShell, restart, and check `wsl -l -v`. With Docker Desktop's WSL 2 backend running, verify `docker version` and `docker compose version`. Compose files and service pins belong to the modules that introduce them. [Microsoft WSL installation](https://learn.microsoft.com/en-us/windows/wsl/install) · [Docker Desktop on Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
 5. Begin with deterministic fixtures for free. For later model labs, install Ollama and run `ollama run gemma4:e2b` using the local model. Compare structured-output validity and latency against the same labeled cases before adopting it. Local inference uses your own hardware and incurs no hosted inference charges for the local run. A hosted model is optional. [Ollama quickstart](https://docs.ollama.com/quickstart)
 
-## 6. Final project architecture
+## 6. Reference architecture for an AI support workflow
 
 ```mermaid
 flowchart TD
@@ -91,19 +91,19 @@ flowchart TD
 
 FastAPI validates intake and resolves authenticated identity. The workflow extracts language, intent, entities, and multiple issues. A deterministic router can dispatch supported categories to specialist workflows when they add measurable value. Policy search combines keyword and vector candidates, reranks the best matches, and records document versions for citations. A versioned Redis key scopes retrieval reuse to the tenant, normalized query, filters, and retrieval configuration. Timeline claims require applicable evidence. External application programming interfaces (APIs) receive authorized typed requests through adapters.
 
-PostgreSQL stores case history, versioned policies, and durable review state. Remembered user preferences require an explicit retention policy and ownership scope. Celery handles asynchronous ingestion and other retryable jobs. Human decisions, edits, and feedback are linked to the case and version used for the draft. LangSmith or Langfuse collects filtered execution events. DeepEval, RAGAS, Pytest, and GitHub Actions support evaluation and continuous integration and delivery (CI/CD). Track accuracy, latency, and cost per successful case. This diagram is the course target. The first lab implements only the goal contract covered in Chapter 1.1.
+PostgreSQL stores case history, versioned policies, and durable review state. Remembered user preferences require an explicit retention policy and ownership scope. Celery handles asynchronous ingestion and other retryable jobs. Human decisions, edits, and feedback are linked to the case and version used for the draft. LangSmith or Langfuse collects filtered execution events. DeepEval, RAGAS, Pytest, and GitHub Actions support evaluation and continuous integration and delivery (CI/CD). Track accuracy, latency, and cost per successful case. This diagram is a reference for later chapters. The labs introduce the underlying techniques independently, starting with the goal contract in Chapter 1.1.
 
 **Policy examples** are synthetic. A production regulation catalog needs verified primary sources, jurisdiction, applicability, revision dates, and approval from the responsible policy owner.
 
 ## 7. Chapter index and progress tracker
 
-**2 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**3 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
 - [x] 1.1 [Goal Definition](module-01-task-framing.md#11-goal-definition)
 - [x] 1.2 [Success Criteria](module-01-task-framing.md#12-success-criteria)
-- [ ] 1.3 Scope Limits
+- [x] 1.3 [Scope Limits](module-01-task-framing.md#13-scope-limits)
 - [ ] 1.4 Done Conditions
 - [ ] 1.5 Edge Cases
 - [ ] 1.6 User Intent
