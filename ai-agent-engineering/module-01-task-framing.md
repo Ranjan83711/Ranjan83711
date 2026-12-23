@@ -1825,3 +1825,1203 @@ Clarify whose unit of work is finished. A drafting workflow can complete when it
 **Lab checkpoint.** Save the two listings locally. Reproduce completed, budget-exhausted, source-exhausted, and conflict outcomes using the fictional tender. This lab requires no database or external credentials.
 
 **Next chapter** — 1.5 Edge Cases.
+
+---
+
+## 1.5 Edge Cases
+
+### 1. Introduction
+
+An edge case is an input or state near a meaningful boundary.
+
+A boundary test checks the expected disposition at the boundary and on both sides of it.
+
+**Analogy.** An elevator engineer tests the car just below, at, and above its weight limit.
+
+> 💡 **In Hinglish**
+> Threshold ke dono sides test karo. Exact boundary ko mat bhoolo.
+
+### 2. Why Is It Required?
+
+A support intake can appear accurate on short messages while dropping a second issue when text is long. Production traffic brings empty inputs, unfamiliar languages, repeated attempts, and several faults at once. Make intended behavior explicit before those conditions become incidental application behavior.
+
+### 3. Prerequisites
+
+- Review Done Conditions and the typed output contract it established.
+- Know how Python functions pass input to validation and return structured results.
+- Identify which inputs and trusted state the **normalize and validate** step needs.
+
+### 4. Internal Working
+
+1. Identify the decision boundary and the unit it measures.
+2. Normalize text before applying the documented character limit.
+3. Separate missing content from over-limit input and mixed issues.
+4. Emit a stable disposition without silently truncating overflow.
+5. Run boundary triplets and combined-fault fixtures in continuous integration (CI).
+
+**Calculation or invariant.** For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+
+### 5. Architecture and Flow Diagram
+
+```mermaid
+flowchart LR
+    A[Submitted messages] --> B[Normalize and validate]
+    B --> C{Input within bounds?}
+    C -->|Yes| D[Classify input]
+    C -->|No| E[Return a reason or review]
+```
+
+The first node receives **submitted messages**. The **normalize and validate** step evaluates the state and selects a branch. Consumers can distinguish **classify input** from **return a reason or review** through the returned fields.
+
+### 6. Types and Approaches
+
+| Approach | How it works and why it helps | Trade-offs and appropriate use |
+| --- | --- | --- |
+| Boundary triplets | Exercise adjacent values around an inclusive limit. | Cheap deterministic coverage for numeric seams. |
+| Equivalence partitions | Represent each class with a common expected outcome. | Efficient for broad input domains if partition assumptions hold. |
+| Property tests | Generate and shrink constrained inputs that violate an invariant. | Useful for Unicode and combinations. Requires meaningful assertions. |
+
+### 7. Real-World Example
+
+A fictional helpdesk accepts 13 normalized code points in the tiny teaching fixture. “login billing” fits exactly and routes to mixed-issue review. Adding punctuation pushes it over the limit.
+
+Customer support needs a resolution route, financial teams must keep interpretation separate from authority, tender analysis needs traceable evidence, enterprise retrieval respects source access, and commerce tools verify order scope.
+
+### 8. Implementation From Scratch
+
+💻 Save as `edge_cases.py`. Python 3.11 and the standard library are sufficient. The input fixture is synthetic.
+
+```python
+import unicodedata
+
+
+def run(payload):
+    text = unicodedata.normalize("NFC", payload["message"]).strip()
+    length = len(text)
+    if length == 0:
+        return {"reason": "empty", "length": length}
+    if length > payload["limit"]:
+        return {"reason": "too_long", "length": length}
+    mixed = all(word in text.casefold() for word in ("login", "billing"))
+    return {"reason": "mixed_review" if mixed else "accepted", "length": length}
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    print(json.dumps(run(json.load(sys.stdin)), indent=2))
+```
+
+Save this as `edge_cases.json`.
+
+```json
+{
+  "message": "login billing",
+  "limit": 13
+}
+```
+
+```powershell
+Get-Content -Raw edge_cases.json | .\.venv\Scripts\python.exe edge_cases.py
+```
+
+Expected result:
+
+```json
+{
+  "reason": "mixed_review",
+  "length": 13
+}
+```
+
+Normalize the fictional message and count 13 code points, including the space. The inclusive limit permits it. Both issue markers match and the lab returns a review disposition.
+
+### 9. Framework-Based Implementation
+
+Run the same behavior as a LangGraph `1.3.5` node. Save as `edge_cases_graph.py` beside the previous listing. The adapter keeps the input/output contracts explicit and lets a later graph connect this operation to other nodes. A direct Python call is sufficient when this is the only operation. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [Release pin](https://pypi.org/project/langgraph/1.3.5/)
+
+```python
+import json
+import sys
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from edge_cases import run
+
+
+class Input(TypedDict):
+    payload: dict
+
+
+class Output(TypedDict):
+    result: dict
+
+
+class State(Input, Output):
+    pass
+
+
+def apply_lesson(state: State) -> Output:
+    return {"result": run(state["payload"])}
+
+
+if __name__ == "__main__":
+    graph = StateGraph(State, input_schema=Input, output_schema=Output)
+    graph.add_node("apply_lesson", apply_lesson)
+    graph.add_edge(START, "apply_lesson")
+    graph.add_edge("apply_lesson", END)
+    result = graph.compile().invoke({"payload": json.load(sys.stdin)})
+    print(json.dumps(result["result"], indent=2))
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "langgraph==1.3.5"
+Get-Content -Raw edge_cases.json | .\.venv\Scripts\python.exe edge_cases_graph.py
+```
+
+The framework prints the same result. The generic dictionary in this local adapter is a transport envelope. Validate its fields at a real application boundary.
+
+### 10. Production-Level Implementation
+
+| Engineering concern | Design decision and reason |
+| --- | --- |
+| API | Limit bytes before decoding and bound normalized content and request size separately. |
+| Evaluation | Version fixtures against the contract and include combined failures where precedence matters. |
+| Observability | Count reason codes by route and language without logging full messages. |
+| Recovery | Offer clear correction or review paths and preserve the originally submitted record under its retention policy. |
+
+### 11. Practical Execution Walkthrough
+
+The command in Section 8 reads the sample JavaScript Object Notation (JSON) payload from standard input. The Python function processes it locally. In Section 9, the framework adapter calls the same domain logic or demonstrates the specified integration boundary.
+
+1. Normalize the fictional message and count 13 code points, including the space.
+2. The inclusive limit permits it.
+3. Both issue markers match and the lab returns a review disposition.
+
+The expected JSON is the observable result. The sample makes no claims about external systems or private model reasoning.
+
+### 12. Failure Scenarios and Debugging
+
+| What fails and why | Detection or log signal | Fix and prevention |
+| --- | --- | --- |
+| Off-by-one rejection | Text of length L produces too_long. | Assert inclusion at L and use a strict greater-than comparison. |
+| Encoding mismatch | Accented text fails before the content validator. | Test encoded byte limits and normalized code points separately. |
+| Silent overflow | A second issue disappears after truncation. | Reject overflow or expose a partial status with the unprocessed remainder. |
+| Duplicate intake | Two deliveries create two review jobs. | Test replay with a stable request key and deduplicate job creation. |
+| New language gap | Referral rates spike in one language. | Add labeled cohort fixtures and route unsupported cases explicitly. |
+
+### 13. Advantages and Disadvantages
+
+**Quality and reliability.** A boundary test checks the expected disposition at the boundary and on both sides of it. Case-level assertions make it possible to observe incorrect transitions. **Cost and latency.** Cheap deterministic coverage for numeric seams. **Security and maintainability.** Limit bytes before decoding and bound normalized content and request size separately. As the workflow scales, compare this design with property tests using the same workload and outcome measures.
+
+### 14. Alternatives and Comparison
+
+| Decision | Prefer | Check before choosing |
+| --- | --- | --- |
+| Stable inputs and simple operation | Boundary triplets | Cheap deterministic coverage for numeric seams. |
+| Dynamic or distributed operation | Property tests | Useful for Unicode and combinations. Requires meaningful assertions. |
+
+### 15. Best Practices and Common Mistakes
+
+- Normalize text before applying the documented character limit.
+- Emit a stable disposition without silently truncating overflow.
+- Reject overflow or expose a partial status with the unprocessed remainder.
+- Add labeled cohort fixtures and route unsupported cases explicitly.
+- Limit bytes before decoding and bound normalized content and request size separately.
+- Keep return a reason or review visible in typed results and in release samples.
+
+### 16. Interview Preparation
+
+#### Beginner
+
+1. **What is edge cases?** An edge case is an input or state near a meaningful boundary.
+2. **What is the input to the lab?** Submitted messages supply the facts the workflow evaluates.
+3. **What observable outcome indicates the normal path?** Classify input. The output schema should let a caller distinguish it from return a reason or review.
+4. **What rule decides the main branch?** For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+5. **How would you explain the idea with an analogy?** An elevator engineer tests the car just below, at, and above its weight limit.
+
+#### Intermediate
+
+1. **What should happen before applying this operation?** Identify the decision boundary and the unit it measures.
+2. **Which state or observation should the next stage receive?** Separate missing content from over-limit input and mixed issues.
+3. **How does the simpler implementation work?** Exercise adjacent values around an inclusive limit.
+4. **When would you choose the second approach?** Efficient for broad input domains if partition assumptions hold.
+5. **How would you diagnose off-by-one rejection?** Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+
+#### Advanced
+
+1. **Why normalize first?** The application should measure the representation the contract names.
+2. **What does shrinking do?** It minimizes a generated counterexample while preserving the failure.
+3. **Why test combined conditions?** One guard can mask a different fault or accidentally change which action occurs.
+4. **How do you prioritize a rare edge?** Consider severity, likelihood, and detectability instead of count alone.
+5. **What is the blind spot of accepted-traffic metrics?** Rejections can vanish before instrumentation begins, hiding important cohorts.
+
+#### Scenario-based
+
+1. **The happy path ends before input within bounds can be verified. What do you return?** Run boundary triplets and combined-fault fixtures in continuous integration (CI). Keep the reason visible to callers.
+2. **An incident shows encoding mismatch. How do you recover?** Accented text fails before the content validator. Test encoded byte limits and normalized code points separately.
+3. **The request shape is valid but the current release shows duplicate intake. What should you test?** Test replay with a stable request key and deduplicate job creation. Use an independent fixture that reproduces the signal.
+
+#### System design
+
+1. **Design this control in a service that handles mixed requests.** Identify the decision boundary and the unit it measures. Normalize text before applying the documented character limit. Keep the evaluated facts attached to each work item. Separate missing content from over-limit input and mixed issues. Emit a stable disposition without silently truncating overflow. Run boundary triplets and combined-fault fixtures in continuous integration (CI).
+2. **Upgrade the lab for a multi-tenant production deployment.** Limit bytes before decoding and bound normalized content and request size separately. Version fixtures against the contract and include combined failures where precedence matters. Count reason codes by route and language without logging full messages. Offer clear correction or review paths and preserve the originally submitted record under its retention policy. Start with the example plus two failure fixtures, compare the release with the existing baseline, and stage rollout behind a reversible configuration.
+
+**Interview explanation.** “A boundary test checks the expected disposition at the boundary and on both sides of it. Normalize text before applying the documented character limit.”
+
+### 17. Hands-On Exercises
+
+| Level | Exercise | Hint | Expected result |
+| --- | --- | --- | --- |
+| Beginner | Reproduce: Off-by-one rejection | Look for Text of length L produces too_long. | Assert inclusion at L and use a strict greater-than comparison. |
+| Intermediate | Reproduce: Encoding mismatch | Look for Accented text fails before the content validator. | Test encoded byte limits and normalized code points separately. |
+| Advanced | Reproduce: Silent overflow | Look for A second issue disappears after truncation. | Reject overflow or expose a partial status with the unprocessed remainder. |
+| Debugging | Reproduce: Duplicate intake | Look for Two deliveries create two review jobs. | Test replay with a stable request key and deduplicate job creation. |
+| Production | Reproduce: New language gap | Look for Referral rates spike in one language. | Add labeled cohort fixtures and route unsupported cases explicitly. |
+
+**Solutions**
+
+1. Build a fixture for this boundary. Assert inclusion at L and use a strict greater-than comparison. Assert the reported disposition and that unrelated valid traffic still succeeds.
+2. Build a fixture for this boundary. Test encoded byte limits and normalized code points separately. Assert the reported disposition and that unrelated valid traffic still succeeds.
+3. Build a fixture for this boundary. Reject overflow or expose a partial status with the unprocessed remainder. Assert the reported disposition and that unrelated valid traffic still succeeds.
+4. Build a fixture for this boundary. Test replay with a stable request key and deduplicate job creation. Assert the reported disposition and that unrelated valid traffic still succeeds.
+5. Build a fixture for this boundary. Add labeled cohort fixtures and route unsupported cases explicitly. Assert the reported disposition and that unrelated valid traffic still succeeds.
+
+### 18. Quick Revision Notes
+
+- An edge case is an input or state near a meaningful boundary.
+- For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+- What is edge cases? An edge case is an input or state near a meaningful boundary.
+- What is the input to the lab? Submitted messages supply the facts the workflow evaluates.
+- What observable outcome indicates the normal path? Classify input. The output schema should let a caller distinguish it from return a reason or review.
+- Code reminder: call `run(payload)` with an explicit fixture and inspect the typed result fields.
+- Cheat sheet: Identify the decision boundary and the unit it measures → Normalize text before applying the documented character limit → Separate missing content from over-limit input and mixed issues → Emit a stable disposition without silently truncating overflow → Run boundary triplets and combined-fault fixtures in continuous integration (CI)
+
+### 19. Knowledge Check
+
+#### Multiple-choice questions
+
+1. **What is edge cases?**
+   - A. An edge case is an input or state near a meaningful boundary.
+   - B. Submitted messages supply the facts the workflow evaluates.
+   - C. For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+   - D. Separate missing content from over-limit input and mixed issues.
+2. **What is the input to the lab?**
+   - A. Exercise adjacent values around an inclusive limit.
+   - B. Submitted messages supply the facts the workflow evaluates.
+   - C. Classify input. The output schema should let a caller distinguish it from return a reason or review.
+   - D. An elevator engineer tests the car just below, at, and above its weight limit.
+3. **What observable outcome indicates the normal path?**
+   - A. Identify the decision boundary and the unit it measures.
+   - B. Efficient for broad input domains if partition assumptions hold.
+   - C. Classify input. The output schema should let a caller distinguish it from return a reason or review.
+   - D. For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+4. **What rule decides the main branch?**
+   - A. An elevator engineer tests the car just below, at, and above its weight limit.
+   - B. Separate missing content from over-limit input and mixed issues.
+   - C. Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+   - D. For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+5. **How would you explain the idea with an analogy?**
+   - A. An elevator engineer tests the car just below, at, and above its weight limit.
+   - B. Identify the decision boundary and the unit it measures.
+   - C. Exercise adjacent values around an inclusive limit.
+   - D. The application should measure the representation the contract names.
+6. **What should happen before applying this operation?**
+   - A. It minimizes a generated counterexample while preserving the failure.
+   - B. Identify the decision boundary and the unit it measures.
+   - C. Separate missing content from over-limit input and mixed issues.
+   - D. Efficient for broad input domains if partition assumptions hold.
+7. **Which state or observation should the next stage receive?**
+   - A. Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+   - B. One guard can mask a different fault or accidentally change which action occurs.
+   - C. Separate missing content from over-limit input and mixed issues.
+   - D. Exercise adjacent values around an inclusive limit.
+8. **How does the simpler implementation work?**
+   - A. Efficient for broad input domains if partition assumptions hold.
+   - B. The application should measure the representation the contract names.
+   - C. Consider severity, likelihood, and detectability instead of count alone.
+   - D. Exercise adjacent values around an inclusive limit.
+9. **When would you choose the second approach?**
+   - A. Efficient for broad input domains if partition assumptions hold.
+   - B. Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+   - C. It minimizes a generated counterexample while preserving the failure.
+   - D. Rejections can vanish before instrumentation begins, hiding important cohorts.
+10. **How would you diagnose off-by-one rejection?**
+   - A. An edge case is an input or state near a meaningful boundary.
+   - B. Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+   - C. The application should measure the representation the contract names.
+   - D. One guard can mask a different fault or accidentally change which action occurs.
+
+#### Conceptual questions
+
+1. Why normalize first?
+2. What does shrinking do?
+3. Why test combined conditions?
+4. How do you prioritize a rare edge?
+5. What is the blind spot of accepted-traffic metrics?
+
+#### Scenario-based questions
+
+1. The happy path ends before input within bounds can be verified. What do you return?
+2. An incident shows encoding mismatch. How do you recover?
+3. The request shape is valid but the current release shows duplicate intake. What should you test?
+
+<details>
+<summary>Answer key and explanations</summary>
+
+**Multiple choice**
+
+1. A. An edge case is an input or state near a meaningful boundary.
+2. B. Submitted messages supply the facts the workflow evaluates.
+3. C. Classify input. The output schema should let a caller distinguish it from return a reason or review.
+4. D. For inclusive L, test L−1, L, and L+1. Transport bytes and normalized code points are separate quantities.
+5. A. An elevator engineer tests the car just below, at, and above its weight limit.
+6. B. Identify the decision boundary and the unit it measures.
+7. C. Separate missing content from over-limit input and mixed issues.
+8. D. Exercise adjacent values around an inclusive limit.
+9. A. Efficient for broad input domains if partition assumptions hold.
+10. B. Text of length L produces too_long. Assert inclusion at L and use a strict greater-than comparison.
+
+**Conceptual**
+
+1. The application should measure the representation the contract names.
+2. It minimizes a generated counterexample while preserving the failure.
+3. One guard can mask a different fault or accidentally change which action occurs.
+4. Consider severity, likelihood, and detectability instead of count alone.
+5. Rejections can vanish before instrumentation begins, hiding important cohorts.
+
+**Scenario-based**
+
+1. Run boundary triplets and combined-fault fixtures in continuous integration (CI). Keep the reason visible to callers.
+2. Accented text fails before the content validator. Test encoded byte limits and normalized code points separately.
+3. Test replay with a stable request key and deduplicate job creation. Use an independent fixture that reproduces the signal.
+
+</details>
+
+### 20. References and Further Learning
+
+- Review Unicode representation. [Python Unicode HOWTO](https://docs.python.org/3/howto/unicode.html).
+- Explore generated tests and shrinking. [Hypothesis](https://hypothesis.readthedocs.io/en/latest/).
+- See orchestration examples. [LangGraph GitHub](https://github.com/langchain-ai/langgraph).
+
+---
+
+## 1.6 User Intent
+
+### 1. Introduction
+
+User intent is the outcome or action a person is seeking.
+
+Intent recognition maps an utterance and relevant permitted context to a typed goal, entities, or explicit clarification.
+
+**Analogy.** A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+
+> 💡 **In Hinglish**
+> Request ka meaning samjho, aur ambiguity ho toh ek precise question poochho.
+
+### 2. Why Is It Required?
+
+“Check my refund” and “issue a refund” can share words but require different authority. A person may also ask to track a package in the same message. A single winning label can erase a valid secondary goal. Preserve compatible intents and ask for the missing entity when it would change the next action.
+
+### 3. Prerequisites
+
+- Review Edge Cases and the typed output contract it established.
+- Know how Python functions pass input to validation and return structured results.
+- Identify which inputs and trusted state the **resolve intents and entities** step needs.
+
+### 4. Internal Working
+
+1. Read only context permitted for the current conversation.
+2. Resolve task labels and their required entities using a versioned taxonomy.
+3. Preserve compatible labels and distinguish read requests from action requests.
+4. Ask the smallest clarifying question when a consequential reference is ambiguous.
+5. Send the interpreted result to independent policy checks before execution.
+
+**Calculation or invariant.** Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+
+### 5. Architecture and Flow Diagram
+
+```mermaid
+flowchart LR
+    A[Customer text] --> B[Resolve intents and entities]
+    B --> C{Action sufficiently grounded?}
+    C -->|Yes| D[Return typed intents]
+    C -->|No| E[Ask for clarification]
+```
+
+The first node receives **customer text**. The **resolve intents and entities** step evaluates the state and selects a branch. Consumers can distinguish **return typed intents** from **ask for clarification** through the returned fields.
+
+### 6. Types and Approaches
+
+| Approach | How it works and why it helps | Trade-offs and appropriate use |
+| --- | --- | --- |
+| Rules | Match explicit phrases and typed menu choices. | Fast for narrow domains but brittle across paraphrases. |
+| Multi-label classifier | Score each candidate against labeled examples. | Efficient at volume but requires taxonomy and calibration. |
+| Structured model extraction | Constrain intents and parameters with a schema. | Handles broad language at greater cost and variance. |
+
+### 7. Real-World Example
+
+A fictional message asks to track O-104 and read the refund status. The lab yields two read labels. “Refund this” yields a proposed action with a missing order reference.
+
+Customer support needs a resolution route, financial teams must keep interpretation separate from authority, tender analysis needs traceable evidence, enterprise retrieval respects source access, and commerce tools verify order scope.
+
+### 8. Implementation From Scratch
+
+💻 Save as `user_intent.py`. Python 3.11 and the standard library are sufficient. The input fixture is synthetic.
+
+```python
+import re
+
+
+def run(payload):
+    text = payload["message"].casefold()
+    orders = sorted(set(re.findall(r"\bo-\d+\b", text)))
+    intents = []
+    if "track" in text:
+        intents.append("track_order")
+    if "refund status" in text:
+        intents.append("read_refund_status")
+    elif "refund" in text:
+        intents.append("request_refund")
+    ready = bool(intents) and len(orders) == 1
+    return {"status": "recognized" if ready else "clarify",
+            "intents": intents, "order_id": orders[0].upper() if ready else None}
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    print(json.dumps(run(json.load(sys.stdin)), indent=2))
+```
+
+Save this as `user_intent.json`.
+
+```json
+{
+  "message": "Track O-104 and read my refund status."
+}
+```
+
+```powershell
+Get-Content -Raw user_intent.json | .\.venv\Scripts\python.exe user_intent.py
+```
+
+Expected result:
+
+```json
+{
+  "status": "recognized",
+  "intents": [
+    "track_order",
+    "read_refund_status"
+  ],
+  "order_id": "O-104"
+}
+```
+
+Detect the explicit tracking phrase and the narrower refund-status phrase. One unique identifier grounds both labels in this fixture. Multiple identifiers trigger clarification because the lab does not map each phrase separately.
+
+### 9. Framework-Based Implementation
+
+Run the same behavior as a LangGraph `1.3.5` node. Save as `user_intent_graph.py` beside the previous listing. The adapter keeps the input/output contracts explicit and lets a later graph connect this operation to other nodes. A direct Python call is sufficient when this is the only operation. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [Release pin](https://pypi.org/project/langgraph/1.3.5/)
+
+```python
+import json
+import sys
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from user_intent import run
+
+
+class Input(TypedDict):
+    payload: dict
+
+
+class Output(TypedDict):
+    result: dict
+
+
+class State(Input, Output):
+    pass
+
+
+def apply_lesson(state: State) -> Output:
+    return {"result": run(state["payload"])}
+
+
+if __name__ == "__main__":
+    graph = StateGraph(State, input_schema=Input, output_schema=Output)
+    graph.add_node("apply_lesson", apply_lesson)
+    graph.add_edge(START, "apply_lesson")
+    graph.add_edge("apply_lesson", END)
+    result = graph.compile().invoke({"payload": json.load(sys.stdin)})
+    print(json.dumps(result["result"], indent=2))
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "langgraph==1.3.5"
+Get-Content -Raw user_intent.json | .\.venv\Scripts\python.exe user_intent_graph.py
+```
+
+The framework prints the same result. The generic dictionary in this local adapter is a transport envelope. Validate its fields at a real application boundary.
+
+### 10. Production-Level Implementation
+
+| Engineering concern | Design decision and reason |
+| --- | --- |
+| Taxonomy | Version category definitions and ambiguity labels with annotations. |
+| API | Store extracted entity spans where useful and keep identity outside model-supplied fields. |
+| Direct actions | Check scope and approval using trusted runtime context after interpretation. |
+| Quality | Track confusion pairs, multi-issue recall, clarification success, and user effort. |
+
+### 11. Practical Execution Walkthrough
+
+The command in Section 8 reads the sample JavaScript Object Notation (JSON) payload from standard input. The Python function processes it locally. In Section 9, the framework adapter calls the same domain logic or demonstrates the specified integration boundary.
+
+1. Detect the explicit tracking phrase and the narrower refund-status phrase.
+2. One unique identifier grounds both labels in this fixture.
+3. Multiple identifiers trigger clarification because the lab does not map each phrase separately.
+
+The expected JSON is the observable result. The sample makes no claims about external systems or private model reasoning.
+
+### 12. Failure Scenarios and Debugging
+
+| What fails and why | Detection or log signal | Fix and prevention |
+| --- | --- | --- |
+| Read/write confusion | A status question produces request_refund. | Keep status and initiation separate in taxonomy, examples, and authorization. |
+| Topic drift | A prior order is used after a subject change. | Revalidate the reference and ask when multiple resources remain plausible. |
+| Missed secondary goal | Multi-issue recall drops. | Label compatible goals and evaluate full sets. |
+| Uncalibrated model | Incorrect predictions cluster at high confidence. | Evaluate reliability by cohort and add abstention. |
+| Quoted-instruction confusion | Content quoted from a document becomes an action. | Track provenance and interpret user goals independently of quoted artifacts. |
+
+### 13. Advantages and Disadvantages
+
+**Quality and reliability.** Intent recognition maps an utterance and relevant permitted context to a typed goal, entities, or explicit clarification. Case-level assertions make it possible to observe incorrect transitions. **Cost and latency.** Fast for narrow domains but brittle across paraphrases. **Security and maintainability.** Version category definitions and ambiguity labels with annotations. As the workflow scales, compare this design with structured model extraction using the same workload and outcome measures.
+
+### 14. Alternatives and Comparison
+
+| Decision | Prefer | Check before choosing |
+| --- | --- | --- |
+| Stable inputs and simple operation | Rules | Fast for narrow domains but brittle across paraphrases. |
+| Dynamic or distributed operation | Structured model extraction | Handles broad language at greater cost and variance. |
+
+### 15. Best Practices and Common Mistakes
+
+- Resolve task labels and their required entities using a versioned taxonomy.
+- Ask the smallest clarifying question when a consequential reference is ambiguous.
+- Label compatible goals and evaluate full sets.
+- Track provenance and interpret user goals independently of quoted artifacts.
+- Version category definitions and ambiguity labels with annotations.
+- Keep ask for clarification visible in typed results and in release samples.
+
+### 16. Interview Preparation
+
+#### Beginner
+
+1. **What is user intent?** User intent is the outcome or action a person is seeking.
+2. **What is the input to the lab?** Customer text supply the facts the workflow evaluates.
+3. **What observable outcome indicates the normal path?** Return typed intents. The output schema should let a caller distinguish it from ask for clarification.
+4. **What rule decides the main branch?** Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+5. **How would you explain the idea with an analogy?** A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+
+#### Intermediate
+
+1. **What should happen before applying this operation?** Read only context permitted for the current conversation.
+2. **Which state or observation should the next stage receive?** Preserve compatible labels and distinguish read requests from action requests.
+3. **How does the simpler implementation work?** Match explicit phrases and typed menu choices.
+4. **When would you choose the second approach?** Efficient at volume but requires taxonomy and calibration.
+5. **How would you diagnose read/write confusion?** A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+
+#### Advanced
+
+1. **What is a compatible multi-label result?** Distinct intended outcomes can both be supported without conflict.
+2. **Why preserve entity spans?** Reviewers can verify which text grounds the referenced resource.
+3. **What is calibration?** Predicted confidence should align with correctness on comparable labeled examples.
+4. **How do you evaluate clarification?** Confirm it was necessary and enabled the correct next action.
+5. **When is a classifier insufficient?** If the topology changes with new intent combinations, use scoped composition and validate the resulting route.
+
+#### Scenario-based
+
+1. **The happy path ends before action sufficiently grounded can be verified. What do you return?** Send the interpreted result to independent policy checks before execution. Keep the reason visible to callers.
+2. **An incident shows topic drift. How do you recover?** A prior order is used after a subject change. Revalidate the reference and ask when multiple resources remain plausible.
+3. **The request shape is valid but the current release shows uncalibrated model. What should you test?** Evaluate reliability by cohort and add abstention. Use an independent fixture that reproduces the signal.
+
+#### System design
+
+1. **Design this control in a service that handles mixed requests.** Read only context permitted for the current conversation. Resolve task labels and their required entities using a versioned taxonomy. Keep the evaluated facts attached to each work item. Preserve compatible labels and distinguish read requests from action requests. Ask the smallest clarifying question when a consequential reference is ambiguous. Send the interpreted result to independent policy checks before execution.
+2. **Upgrade the lab for a multi-tenant production deployment.** Version category definitions and ambiguity labels with annotations. Store extracted entity spans where useful and keep identity outside model-supplied fields. Check scope and approval using trusted runtime context after interpretation. Track confusion pairs, multi-issue recall, clarification success, and user effort. Start with the example plus two failure fixtures, compare the release with the existing baseline, and stage rollout behind a reversible configuration.
+
+**Interview explanation.** “Intent recognition maps an utterance and relevant permitted context to a typed goal, entities, or explicit clarification. Resolve task labels and their required entities using a versioned taxonomy.”
+
+### 17. Hands-On Exercises
+
+| Level | Exercise | Hint | Expected result |
+| --- | --- | --- | --- |
+| Beginner | Reproduce: Read/write confusion | Look for A status question produces request_refund. | Keep status and initiation separate in taxonomy, examples, and authorization. |
+| Intermediate | Reproduce: Topic drift | Look for A prior order is used after a subject change. | Revalidate the reference and ask when multiple resources remain plausible. |
+| Advanced | Reproduce: Missed secondary goal | Look for Multi-issue recall drops. | Label compatible goals and evaluate full sets. |
+| Debugging | Reproduce: Uncalibrated model | Look for Incorrect predictions cluster at high confidence. | Evaluate reliability by cohort and add abstention. |
+| Production | Reproduce: Quoted-instruction confusion | Look for Content quoted from a document becomes an action. | Track provenance and interpret user goals independently of quoted artifacts. |
+
+**Solutions**
+
+1. Build a fixture for this boundary. Keep status and initiation separate in taxonomy, examples, and authorization. Assert the reported disposition and that unrelated valid traffic still succeeds.
+2. Build a fixture for this boundary. Revalidate the reference and ask when multiple resources remain plausible. Assert the reported disposition and that unrelated valid traffic still succeeds.
+3. Build a fixture for this boundary. Label compatible goals and evaluate full sets. Assert the reported disposition and that unrelated valid traffic still succeeds.
+4. Build a fixture for this boundary. Evaluate reliability by cohort and add abstention. Assert the reported disposition and that unrelated valid traffic still succeeds.
+5. Build a fixture for this boundary. Track provenance and interpret user goals independently of quoted artifacts. Assert the reported disposition and that unrelated valid traffic still succeeds.
+
+### 18. Quick Revision Notes
+
+- User intent is the outcome or action a person is seeking.
+- Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+- What is user intent? User intent is the outcome or action a person is seeking.
+- What is the input to the lab? Customer text supply the facts the workflow evaluates.
+- What observable outcome indicates the normal path? Return typed intents. The output schema should let a caller distinguish it from ask for clarification.
+- Code reminder: call `run(payload)` with an explicit fixture and inspect the typed result fields.
+- Cheat sheet: Read only context permitted for the current conversation → Resolve task labels and their required entities using a versioned taxonomy → Preserve compatible labels and distinguish read requests from action requests → Ask the smallest clarifying question when a consequential reference is ambiguous → Send the interpreted result to independent policy checks before execution
+
+### 19. Knowledge Check
+
+#### Multiple-choice questions
+
+1. **What is user intent?**
+   - A. User intent is the outcome or action a person is seeking.
+   - B. Customer text supply the facts the workflow evaluates.
+   - C. Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+   - D. Preserve compatible labels and distinguish read requests from action requests.
+2. **What is the input to the lab?**
+   - A. Match explicit phrases and typed menu choices.
+   - B. Customer text supply the facts the workflow evaluates.
+   - C. Return typed intents. The output schema should let a caller distinguish it from ask for clarification.
+   - D. A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+3. **What observable outcome indicates the normal path?**
+   - A. Read only context permitted for the current conversation.
+   - B. Efficient at volume but requires taxonomy and calibration.
+   - C. Return typed intents. The output schema should let a caller distinguish it from ask for clarification.
+   - D. Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+4. **What rule decides the main branch?**
+   - A. A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+   - B. Preserve compatible labels and distinguish read requests from action requests.
+   - C. A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+   - D. Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+5. **How would you explain the idea with an analogy?**
+   - A. A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+   - B. Read only context permitted for the current conversation.
+   - C. Match explicit phrases and typed menu choices.
+   - D. Distinct intended outcomes can both be supported without conflict.
+6. **What should happen before applying this operation?**
+   - A. Reviewers can verify which text grounds the referenced resource.
+   - B. Read only context permitted for the current conversation.
+   - C. Preserve compatible labels and distinguish read requests from action requests.
+   - D. Efficient at volume but requires taxonomy and calibration.
+7. **Which state or observation should the next stage receive?**
+   - A. A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+   - B. Predicted confidence should align with correctness on comparable labeled examples.
+   - C. Preserve compatible labels and distinguish read requests from action requests.
+   - D. Match explicit phrases and typed menu choices.
+8. **How does the simpler implementation work?**
+   - A. Efficient at volume but requires taxonomy and calibration.
+   - B. Distinct intended outcomes can both be supported without conflict.
+   - C. Confirm it was necessary and enabled the correct next action.
+   - D. Match explicit phrases and typed menu choices.
+9. **When would you choose the second approach?**
+   - A. Efficient at volume but requires taxonomy and calibration.
+   - B. A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+   - C. Reviewers can verify which text grounds the referenced resource.
+   - D. If the topology changes with new intent combinations, use scoped composition and validate the resulting route.
+10. **How would you diagnose read/write confusion?**
+   - A. User intent is the outcome or action a person is seeking.
+   - B. A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+   - C. Distinct intended outcomes can both be supported without conflict.
+   - D. Predicted confidence should align with correctness on comparable labeled examples.
+
+#### Conceptual questions
+
+1. What is a compatible multi-label result?
+2. Why preserve entity spans?
+3. What is calibration?
+4. How do you evaluate clarification?
+5. When is a classifier insufficient?
+
+#### Scenario-based questions
+
+1. The happy path ends before action sufficiently grounded can be verified. What do you return?
+2. An incident shows topic drift. How do you recover?
+3. The request shape is valid but the current release shows uncalibrated model. What should you test?
+
+<details>
+<summary>Answer key and explanations</summary>
+
+**Multiple choice**
+
+1. A. User intent is the outcome or action a person is seeking.
+2. B. Customer text supply the facts the workflow evaluates.
+3. C. Return typed intents. The output schema should let a caller distinguish it from ask for clarification.
+4. D. Observed confidence supports clarification decisions. A valid intent never supplies execution authority.
+5. A. A receptionist asks which appointment to move when a visitor says “change Tuesday.”
+6. B. Read only context permitted for the current conversation.
+7. C. Preserve compatible labels and distinguish read requests from action requests.
+8. D. Match explicit phrases and typed menu choices.
+9. A. Efficient at volume but requires taxonomy and calibration.
+10. B. A status question produces request_refund. Keep status and initiation separate in taxonomy, examples, and authorization.
+
+**Conceptual**
+
+1. Distinct intended outcomes can both be supported without conflict.
+2. Reviewers can verify which text grounds the referenced resource.
+3. Predicted confidence should align with correctness on comparable labeled examples.
+4. Confirm it was necessary and enabled the correct next action.
+5. If the topology changes with new intent combinations, use scoped composition and validate the resulting route.
+
+**Scenario-based**
+
+1. Send the interpreted result to independent policy checks before execution. Keep the reason visible to callers.
+2. A prior order is used after a subject change. Revalidate the reference and ask when multiple resources remain plausible.
+3. Evaluate reliability by cohort and add abstention. Use an independent fixture that reproduces the signal.
+
+</details>
+
+### 20. References and Further Learning
+
+- Study typed state and routing. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api).
+- Compare routing and model-directed workflows. [Building Effective Agents](https://www.anthropic.com/research/building-effective-agents).
+- Read executable workflow examples. [LangGraph GitHub](https://github.com/langchain-ai/langgraph).
+
+---
+
+## 1.7 Failure Modes
+
+### 1. Introduction
+
+A failure mode describes how a component or workflow can fail to fulfill its contract.
+
+Failure-mode analysis connects a trigger, local failure, downstream effect, observable symptom, and recovery action.
+
+**Analogy.** A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+
+> 💡 **In Hinglish**
+> Failure ka type aur cause samjho. Har error ko ek hi retry se fix nahi kar sakte.
+
+### 2. Why Is It Required?
+
+An intake assistant that treats a rejected request, a dependency outage, and an uncertain write as the same error can retry permanent failures or duplicate a side effect. Use stable error classes and reason codes so recovery is specific and can be checked.
+
+### 3. Prerequisites
+
+- Review User Intent and the typed output contract it established.
+- Know how Python functions pass input to validation and return structured results.
+- Identify which inputs and trusted state the **classify failure and effect** step needs.
+
+### 4. Internal Working
+
+1. List the expected effect and which system can confirm it.
+2. Identify malformed input, access denial, transient faults, and unknown write outcomes.
+3. Separate observed failure symptoms from hypothesized root cause.
+4. Select a recovery action according to safety, remaining budget, and authoritative effect state.
+5. Log reason codes and evaluate recovery with injected fixture failures.
+
+**Calculation or invariant.** Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+
+### 5. Architecture and Flow Diagram
+
+```mermaid
+flowchart LR
+    A[Outcome and step context] --> B[Classify failure and effect]
+    B --> C{Recovery safe?}
+    C -->|Yes| D[Bounded retry or fallback]
+    C -->|No| E[Stop and reconcile]
+```
+
+The first node receives **outcome and step context**. The **classify failure and effect** step evaluates the state and selects a branch. Consumers can distinguish **bounded retry** from **fallback or stop and reconcile** through the returned fields.
+
+### 6. Types and Approaches
+
+| Approach | How it works and why it helps | Trade-offs and appropriate use |
+| --- | --- | --- |
+| Fault matrix | List trigger, effect, signal, and response per component. | Good for reviews and regression fixtures. |
+| Failure modes and effects analysis | Prioritize modes based on consequence and likelihood with explicit assumptions. | Useful for launch risk. Scores are ordinal judgments. |
+| Fault injection | Exercise controlled dependency failures in the application. | Validates actual recovery and observability. Scope the experiment to prevent unintended effects. |
+
+### 7. Real-World Example
+
+A fictional support worker times out after asking an order service to update a record. This is an unknown effect until reconciled with that service. The lab returns reconcile rather than blindly resubmitting.
+
+Customer support needs a resolution route, financial teams must keep interpretation separate from authority, tender analysis needs traceable evidence, enterprise retrieval respects source access, and commerce tools verify order scope.
+
+### 8. Implementation From Scratch
+
+💻 Save as `failure_modes.py`. Python 3.11 and the standard library are sufficient. The input fixture is synthetic.
+
+```python
+def run(payload):
+    kind = payload["failure"]
+    if kind == "timeout" and payload["operation"] == "write":
+        return {"action": "reconcile", "reason": "effect_unknown"}
+    if kind in {"timeout", "unavailable"} and payload["operation"] == "read":
+        if payload["attempts_left"] > 0:
+            return {"action": "retry", "reason": "safe_transient_read"}
+    return {"action": "stop", "reason": kind}
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    print(json.dumps(run(json.load(sys.stdin)), indent=2))
+```
+
+Save this as `failure_modes.json`.
+
+```json
+{
+  "failure": "timeout",
+  "operation": "write",
+  "attempts_left": 2
+}
+```
+
+```powershell
+Get-Content -Raw failure_modes.json | .\.venv\Scripts\python.exe failure_modes.py
+```
+
+Expected result:
+
+```json
+{
+  "action": "reconcile",
+  "reason": "effect_unknown"
+}
+```
+
+A timeout on a write does not establish whether the remote effect committed. The fixture preserves the unknown outcome and chooses reconciliation before considering another attempt.
+
+### 9. Framework-Based Implementation
+
+Run the same behavior as a LangGraph `1.3.5` node. Save as `failure_modes_graph.py` beside the previous listing. The adapter keeps the input/output contracts explicit and lets a later graph connect this operation to other nodes. A direct Python call is sufficient when this is the only operation. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [Release pin](https://pypi.org/project/langgraph/1.3.5/)
+
+```python
+import json
+import sys
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from failure_modes import run
+
+
+class Input(TypedDict):
+    payload: dict
+
+
+class Output(TypedDict):
+    result: dict
+
+
+class State(Input, Output):
+    pass
+
+
+def apply_lesson(state: State) -> Output:
+    return {"result": run(state["payload"])}
+
+
+if __name__ == "__main__":
+    graph = StateGraph(State, input_schema=Input, output_schema=Output)
+    graph.add_node("apply_lesson", apply_lesson)
+    graph.add_edge(START, "apply_lesson")
+    graph.add_edge("apply_lesson", END)
+    result = graph.compile().invoke({"payload": json.load(sys.stdin)})
+    print(json.dumps(result["result"], indent=2))
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "langgraph==1.3.5"
+Get-Content -Raw failure_modes.json | .\.venv\Scripts\python.exe failure_modes_graph.py
+```
+
+The framework prints the same result. The generic dictionary in this local adapter is a transport envelope. Validate its fields at a real application boundary.
+
+### 10. Production-Level Implementation
+
+| Engineering concern | Design decision and reason |
+| --- | --- |
+| Error contract | Version public codes and keep internal root-cause details access-controlled. |
+| Persistence | Store action intent and correlation IDs before external effects where reconciliation needs them. |
+| Monitoring | Measure failure categories, retries, and time to recovery separately. |
+| Testing | Exercise failures before, during, and after a dependency commits. Confirm repeated requests converge. |
+
+### 11. Practical Execution Walkthrough
+
+The command in Section 8 reads the sample JavaScript Object Notation (JSON) payload from standard input. The Python function processes it locally. In Section 9, the framework adapter calls the same domain logic or demonstrates the specified integration boundary.
+
+1. A timeout on a write does not establish whether the remote effect committed.
+2. The fixture preserves the unknown outcome and chooses reconciliation before considering another attempt.
+
+The expected JSON is the observable result. The sample makes no claims about external systems or private model reasoning.
+
+### 12. Failure Scenarios and Debugging
+
+| What fails and why | Detection or log signal | Fix and prevention |
+| --- | --- | --- |
+| Invalid input retries | Identical validation errors repeat. | Return a field-level correction and stop retrying. |
+| Authorization denial | Attempts continue after permission_denied. | Stop and audit the policy result. Refresh permissions only through the authorized process. |
+| Unknown write | A timeout follows a submitted write. | Query an operation receipt or use server-enforced idempotency before any repeat. |
+| Dependency outage | Many transient failures cluster. | Bound retries and use circuit breaking or degraded service. |
+| False completion | System claims success without confirming the effect. | Require a receipt or validated evidence before the success transition. |
+
+### 13. Advantages and Disadvantages
+
+**Quality and reliability.** Failure-mode analysis connects a trigger, local failure, downstream effect, observable symptom, and recovery action. Case-level assertions make it possible to observe incorrect transitions. **Cost and latency.** Good for reviews and regression fixtures. **Security and maintainability.** Version public codes and keep internal root-cause details access-controlled. As the workflow scales, compare this design with fault injection using the same workload and outcome measures.
+
+### 14. Alternatives and Comparison
+
+| Decision | Prefer | Check before choosing |
+| --- | --- | --- |
+| Stable inputs and simple operation | Fault matrix | Good for reviews and regression fixtures. |
+| Dynamic or distributed operation | Fault injection | Validates actual recovery and observability. Scope the experiment to prevent unintended effects. |
+
+### 15. Best Practices and Common Mistakes
+
+- Identify malformed input, access denial, transient faults, and unknown write outcomes.
+- Select a recovery action according to safety, remaining budget, and authoritative effect state.
+- Query an operation receipt or use server-enforced idempotency before any repeat.
+- Require a receipt or validated evidence before the success transition.
+- Version public codes and keep internal root-cause details access-controlled.
+- Keep stop and reconcile visible in typed results and in release samples.
+
+### 16. Interview Preparation
+
+#### Beginner
+
+1. **What is failure modes?** A failure mode describes how a component or workflow can fail to fulfill its contract.
+2. **What is the input to the lab?** Outcome and step context supply the facts the workflow evaluates.
+3. **What observable outcome indicates the normal path?** Bounded retry or fallback. The output schema should let a caller distinguish it from stop and reconcile.
+4. **What rule decides the main branch?** Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+5. **How would you explain the idea with an analogy?** A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+
+#### Intermediate
+
+1. **What should happen before applying this operation?** List the expected effect and which system can confirm it.
+2. **Which state or observation should the next stage receive?** Separate observed failure symptoms from hypothesized root cause.
+3. **How does the simpler implementation work?** List trigger, effect, signal, and response per component.
+4. **When would you choose the second approach?** Useful for launch risk. Scores are ordinal judgments.
+5. **How would you diagnose invalid input retries?** Identical validation errors repeat. Return a field-level correction and stop retrying.
+
+#### Advanced
+
+1. **Why distinguish trigger from effect?** The same trigger can affect read and write tasks differently.
+2. **Why not decide recovery from HTTP status alone?** The application may have committed an effect before the response failed.
+3. **What is blast radius?** The population and resources exposed to the impact of the failure.
+4. **Why preserve unknown as a real state?** It prevents inaccurate success or unsafe assumptions that an action never happened.
+5. **How do you prioritize systemic failures?** Consider severity, repeat rate, correlated dependency impact, and availability of detection and recovery.
+
+#### Scenario-based
+
+1. **The happy path ends before recovery safe can be verified. What do you return?** Log reason codes and evaluate recovery with injected fixture failures. Keep the reason visible to callers.
+2. **An incident shows authorization denial. How do you recover?** Attempts continue after permission_denied. Stop and audit the policy result. Refresh permissions only through the authorized process.
+3. **The request shape is valid but the current release shows dependency outage. What should you test?** Bound retries and use circuit breaking or degraded service. Use an independent fixture that reproduces the signal.
+
+#### System design
+
+1. **Design this control in a service that handles mixed requests.** List the expected effect and which system can confirm it. Identify malformed input, access denial, transient faults, and unknown write outcomes. Keep the evaluated facts attached to each work item. Separate observed failure symptoms from hypothesized root cause. Select a recovery action according to safety, remaining budget, and authoritative effect state. Log reason codes and evaluate recovery with injected fixture failures.
+2. **Upgrade the lab for a multi-tenant production deployment.** Version public codes and keep internal root-cause details access-controlled. Store action intent and correlation IDs before external effects where reconciliation needs them. Measure failure categories, retries, and time to recovery separately. Exercise failures before, during, and after a dependency commits. Confirm repeated requests converge. Start with the example plus two failure fixtures, compare the release with the existing baseline, and stage rollout behind a reversible configuration.
+
+**Interview explanation.** “Failure-mode analysis connects a trigger, local failure, downstream effect, observable symptom, and recovery action. Identify malformed input, access denial, transient faults, and unknown write outcomes.”
+
+### 17. Hands-On Exercises
+
+| Level | Exercise | Hint | Expected result |
+| --- | --- | --- | --- |
+| Beginner | Reproduce: Invalid input retries | Look for Identical validation errors repeat. | Return a field-level correction and stop retrying. |
+| Intermediate | Reproduce: Authorization denial | Look for Attempts continue after permission_denied. | Stop and audit the policy result. Refresh permissions only through the authorized process. |
+| Advanced | Reproduce: Unknown write | Look for A timeout follows a submitted write. | Query an operation receipt or use server-enforced idempotency before any repeat. |
+| Debugging | Reproduce: Dependency outage | Look for Many transient failures cluster. | Bound retries and use circuit breaking or degraded service. |
+| Production | Reproduce: False completion | Look for System claims success without confirming the effect. | Require a receipt or validated evidence before the success transition. |
+
+**Solutions**
+
+1. Build a fixture for this boundary. Return a field-level correction and stop retrying. Assert the reported disposition and that unrelated valid traffic still succeeds.
+2. Build a fixture for this boundary. Stop and audit the policy result. Refresh permissions only through the authorized process. Assert the reported disposition and that unrelated valid traffic still succeeds.
+3. Build a fixture for this boundary. Query an operation receipt or use server-enforced idempotency before any repeat. Assert the reported disposition and that unrelated valid traffic still succeeds.
+4. Build a fixture for this boundary. Bound retries and use circuit breaking or degraded service. Assert the reported disposition and that unrelated valid traffic still succeeds.
+5. Build a fixture for this boundary. Require a receipt or validated evidence before the success transition. Assert the reported disposition and that unrelated valid traffic still succeeds.
+
+### 18. Quick Revision Notes
+
+- A failure mode describes how a component or workflow can fail to fulfill its contract.
+- Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+- What is failure modes? A failure mode describes how a component or workflow can fail to fulfill its contract.
+- What is the input to the lab? Outcome and step context supply the facts the workflow evaluates.
+- What observable outcome indicates the normal path? Bounded retry or fallback. The output schema should let a caller distinguish it from stop and reconcile.
+- Code reminder: call `run(payload)` with an explicit fixture and inspect the typed result fields.
+- Cheat sheet: List the expected effect and which system can confirm it → Identify malformed input, access denial, transient faults, and unknown write outcomes → Separate observed failure symptoms from hypothesized root cause → Select a recovery action according to safety, remaining budget, and authoritative effect state → Log reason codes and evaluate recovery with injected fixture failures
+
+### 19. Knowledge Check
+
+#### Multiple-choice questions
+
+1. **What is failure modes?**
+   - A. A failure mode describes how a component or workflow can fail to fulfill its contract.
+   - B. Outcome and step context supply the facts the workflow evaluates.
+   - C. Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+   - D. Separate observed failure symptoms from hypothesized root cause.
+2. **What is the input to the lab?**
+   - A. List trigger, effect, signal, and response per component.
+   - B. Outcome and step context supply the facts the workflow evaluates.
+   - C. Bounded retry or fallback. The output schema should let a caller distinguish it from stop and reconcile.
+   - D. A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+3. **What observable outcome indicates the normal path?**
+   - A. List the expected effect and which system can confirm it.
+   - B. Useful for launch risk. Scores are ordinal judgments.
+   - C. Bounded retry or fallback. The output schema should let a caller distinguish it from stop and reconcile.
+   - D. Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+4. **What rule decides the main branch?**
+   - A. A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+   - B. Separate observed failure symptoms from hypothesized root cause.
+   - C. Identical validation errors repeat. Return a field-level correction and stop retrying.
+   - D. Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+5. **How would you explain the idea with an analogy?**
+   - A. A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+   - B. List the expected effect and which system can confirm it.
+   - C. List trigger, effect, signal, and response per component.
+   - D. The same trigger can affect read and write tasks differently.
+6. **What should happen before applying this operation?**
+   - A. The application may have committed an effect before the response failed.
+   - B. List the expected effect and which system can confirm it.
+   - C. Separate observed failure symptoms from hypothesized root cause.
+   - D. Useful for launch risk. Scores are ordinal judgments.
+7. **Which state or observation should the next stage receive?**
+   - A. Identical validation errors repeat. Return a field-level correction and stop retrying.
+   - B. The population and resources exposed to the impact of the failure.
+   - C. Separate observed failure symptoms from hypothesized root cause.
+   - D. List trigger, effect, signal, and response per component.
+8. **How does the simpler implementation work?**
+   - A. Useful for launch risk. Scores are ordinal judgments.
+   - B. The same trigger can affect read and write tasks differently.
+   - C. It prevents inaccurate success or unsafe assumptions that an action never happened.
+   - D. List trigger, effect, signal, and response per component.
+9. **When would you choose the second approach?**
+   - A. Useful for launch risk. Scores are ordinal judgments.
+   - B. Identical validation errors repeat. Return a field-level correction and stop retrying.
+   - C. The application may have committed an effect before the response failed.
+   - D. Consider severity, repeat rate, correlated dependency impact, and availability of detection and recovery.
+10. **How would you diagnose invalid input retries?**
+   - A. A failure mode describes how a component or workflow can fail to fulfill its contract.
+   - B. Identical validation errors repeat. Return a field-level correction and stop retrying.
+   - C. The same trigger can affect read and write tasks differently.
+   - D. The population and resources exposed to the impact of the failure.
+
+#### Conceptual questions
+
+1. Why distinguish trigger from effect?
+2. Why not decide recovery from HTTP status alone?
+3. What is blast radius?
+4. Why preserve unknown as a real state?
+5. How do you prioritize systemic failures?
+
+#### Scenario-based questions
+
+1. The happy path ends before recovery safe can be verified. What do you return?
+2. An incident shows authorization denial. How do you recover?
+3. The request shape is valid but the current release shows dependency outage. What should you test?
+
+<details>
+<summary>Answer key and explanations</summary>
+
+**Multiple choice**
+
+1. A. A failure mode describes how a component or workflow can fail to fulfill its contract.
+2. B. Outcome and step context supply the facts the workflow evaluates.
+3. C. Bounded retry or fallback. The output schema should let a caller distinguish it from stop and reconcile.
+4. D. Unknown write outcome → authoritative reconciliation. Read retry requires both transient failure and a remaining budget.
+5. A. A shop records whether a failed delivery came from a wrong address, a closed store, or a lost parcel because each needs a different response.
+6. B. List the expected effect and which system can confirm it.
+7. C. Separate observed failure symptoms from hypothesized root cause.
+8. D. List trigger, effect, signal, and response per component.
+9. A. Useful for launch risk. Scores are ordinal judgments.
+10. B. Identical validation errors repeat. Return a field-level correction and stop retrying.
+
+**Conceptual**
+
+1. The same trigger can affect read and write tasks differently.
+2. The application may have committed an effect before the response failed.
+3. The population and resources exposed to the impact of the failure.
+4. It prevents inaccurate success or unsafe assumptions that an action never happened.
+5. Consider severity, repeat rate, correlated dependency impact, and availability of detection and recovery.
+
+**Scenario-based**
+
+1. Log reason codes and evaluate recovery with injected fixture failures. Keep the reason visible to callers.
+2. Attempts continue after permission_denied. Stop and audit the policy result. Refresh permissions only through the authorized process.
+3. Bound retries and use circuit breaking or degraded service. Use an independent fixture that reproduces the signal.
+
+</details>
+
+### 20. References and Further Learning
+
+- Review failure amplification and retry safety. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/).
+- Study outage containment. [Microsoft Circuit Breaker pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker).
+- Explore workflow implementations. [LangGraph GitHub](https://github.com/langchain-ai/langgraph).
+
+## Module 1 Review and Mini-Project
+
+### Consolidated revision sheet
+
+| Chapter | Artifact to produce | Question to answer |
+| --- | --- | --- |
+| Goal Definition | Versioned task contract | What outcome can the workflow produce, and who owns it? |
+| Success Criteria | Labeled fixtures and release gate | How will you measure partial and complete success? |
+| Scope Limits | Operation and resource policy | What can this actor do with this resource? |
+| Done Conditions | Terminal and resumable state transitions | What evidence lets this run stop successfully? |
+| Edge Cases | Boundary and interaction matrix | What happens just below, at, and above each limit? |
+| User Intent | Typed taxonomy and clarification paths | What is being requested, and is the reference grounded? |
+| Failure Modes | Trigger, signal, effect, and recovery matrix | What can fail, how will you detect it, and what recovery is safe? |
+
+### Mini-project · Fictional service-request intake
+
+Use a synthetic issue report such as “Track O-104 and check refund status.” Establish a versioned intake target from Chapter 1.1, recognize intents with Chapter 1.6, and use authenticated fixture identity to evaluate scope with Chapter 1.3. Treat clarification and review as explicit dispositions. Keep action interpretation separate from permissions. The mini-project returns a structured intake, handles zero and over-limit inputs, and labels uncertain effects without performing external writes.
+
+```mermaid
+flowchart LR
+    A[Synthetic request] --> B[Boundary check]
+    B --> C[Typed intent]
+    C --> D[Scope check]
+    D --> E[Disposition with reason]
+    E --> F[Offline criteria and fixtures]
+```
+
+Suggested folder for this exercise:
+
+```text
+intake-lab/
+  intake.py
+  goal_definition.py
+  edge_cases.py
+  user_intent.py
+  scope_limits.py
+  failure_modes.py
+  success_criteria.py
+  fixtures/
+    request_cases.json
+```
+
+New files are the chapter listings and the proposed `intake.py` entry point. A connector can import functions from the chapter listings instead of changing them. There are no database changes for these fixtures. Run the Python examples with the documented commands, then test a well-formed mixed request, unknown order, empty input, and duplicate request key. Expect unauthorized cases to produce no protected result. Include a no-effect timeout fixture and a possible-effect timeout fixture and compare recovery.
+
+### Module assessment
+
+1. Define a goal, an allowed action, and a per-run completion predicate for synthetic support intake.
+2. Explain why a schema-valid reply can fail the success criteria.
+3. Sketch the outcomes for missing identity, ambiguous intent, and a dependency timeout after a write.
+4. Explain how to test the limit L across normalization.
+5. Compare a deterministic form, a model-assisted workflow, and an agent-driven loop for this intake.
+
+<details>
+<summary>Assessment guide</summary>
+
+1. A good answer defines an observable artifact and lets policy decide which actions are permitted. Completion requires the artifact and a valid disposition.
+2. Types and required fields can pass even when issue labels or evidence are wrong.
+3. Stop protected access for missing identity, clarify ambiguous intent, and reconcile uncertain write effects through the authoritative service.
+4. Declare the normalization rule and unit, and measure at L−1, L, and L+1 using the normalized representation.
+5. Use the simplest approach that meets tested requirements. A model can add interpretation, while adaptive execution needs evidence that more flexible action selection pays for its added failure modes.
+
+</details>

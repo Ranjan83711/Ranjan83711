@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**4 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**21 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -105,29 +105,29 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 - [x] 1.2 [Success Criteria](module-01-task-framing.md#12-success-criteria)
 - [x] 1.3 [Scope Limits](module-01-task-framing.md#13-scope-limits)
 - [x] 1.4 [Done Conditions](module-01-task-framing.md#14-done-conditions)
-- [ ] 1.5 Edge Cases
-- [ ] 1.6 User Intent
-- [ ] 1.7 Failure Modes
+- [x] 1.5 [Edge Cases](module-01-task-framing.md#15-edge-cases)
+- [x] 1.6 [User Intent](module-01-task-framing.md#16-user-intent)
+- [x] 1.7 [Failure Modes](module-01-task-framing.md#17-failure-modes)
 
 ### 2. Planning
 
-- [ ] 2.1 Task Breakdown
-- [ ] 2.2 ReAct Loops
-- [ ] 2.3 Plan and Execute
-- [ ] 2.4 Reflection
-- [ ] 2.5 Backtracking
-- [ ] 2.6 Step Budgets
-- [ ] 2.7 Stop Rules
+- [x] 2.1 [Task Breakdown](module-02-planning.md#21-task-breakdown)
+- [x] 2.2 [ReAct Loops](module-02-planning.md#22-react-loops)
+- [x] 2.3 [Plan and Execute](module-02-planning.md#23-plan-and-execute)
+- [x] 2.4 [Reflection](module-02-planning.md#24-reflection)
+- [x] 2.5 [Backtracking](module-02-planning.md#25-backtracking)
+- [x] 2.6 [Step Budgets](module-02-planning.md#26-step-budgets)
+- [x] 2.7 [Stop Rules](module-02-planning.md#27-stop-rules)
 
 ### 3. Tool Design
 
-- [ ] 3.1 Clear Tool Schemas
-- [ ] 3.2 Idempotent Tools
-- [ ] 3.3 Error Messages
-- [ ] 3.4 Timeouts
-- [ ] 3.5 Retries
-- [ ] 3.6 Tool Choice
-- [ ] 3.7 Model Context Protocol (MCP) Servers
+- [x] 3.1 [Clear Tool Schemas](module-03-tool-design.md#31-clear-tool-schemas)
+- [x] 3.2 [Idempotent Tools](module-03-tool-design.md#32-idempotent-tools)
+- [x] 3.3 [Error Messages](module-03-tool-design.md#33-error-messages)
+- [x] 3.4 [Timeouts](module-03-tool-design.md#34-timeouts)
+- [x] 3.5 [Retries](module-03-tool-design.md#35-retries)
+- [x] 3.6 [Tool Choice](module-03-tool-design.md#36-tool-choice)
+- [x] 3.7 [Model Context Protocol (MCP) Servers](module-03-tool-design.md#37-model-context-protocol-mcp-servers)
 
 ### 4. Memory Design
 
