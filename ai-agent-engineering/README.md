@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**49 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**56 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -171,13 +171,13 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ### 8. Observability
 
-- [ ] 8.1 Traces
-- [ ] 8.2 Spans
-- [ ] 8.3 Token Usage
-- [ ] 8.4 Latency
-- [ ] 8.5 Tool Logs
-- [ ] 8.6 Execution Replays
-- [ ] 8.7 Monitoring Dashboards
+- [x] 8.1 [Traces](module-08-observability.md#81-traces)
+- [x] 8.2 [Spans](module-08-observability.md#82-spans)
+- [x] 8.3 [Token Usage](module-08-observability.md#83-token-usage)
+- [x] 8.4 [Latency](module-08-observability.md#84-latency)
+- [x] 8.5 [Tool Logs](module-08-observability.md#85-tool-logs)
+- [x] 8.6 [Execution Replays](module-08-observability.md#86-execution-replays)
+- [x] 8.7 [Monitoring Dashboards](module-08-observability.md#87-monitoring-dashboards)
 
 ### 9. Guardrails
 
