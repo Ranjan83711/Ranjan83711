@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**42 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**49 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -161,13 +161,13 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ### 7. Evaluation and Testing
 
-- [ ] 7.1 Golden Datasets
-- [ ] 7.2 Large Language Model (LLM) as a Judge
-- [ ] 7.3 Agent Trajectory Evaluation
-- [ ] 7.4 Regression Testing
-- [ ] 7.5 Simulation Testing
-- [ ] 7.6 Task Success Rate
-- [ ] 7.7 Red Teaming
+- [x] 7.1 [Golden Datasets](module-07-evaluation-and-testing.md#71-golden-datasets)
+- [x] 7.2 [Large Language Model (LLM) as a Judge](module-07-evaluation-and-testing.md#72-large-language-model-llm-as-a-judge)
+- [x] 7.3 [Agent Trajectory Evaluation](module-07-evaluation-and-testing.md#73-agent-trajectory-evaluation)
+- [x] 7.4 [Regression Testing](module-07-evaluation-and-testing.md#74-regression-testing)
+- [x] 7.5 [Simulation Testing](module-07-evaluation-and-testing.md#75-simulation-testing)
+- [x] 7.6 [Task Success Rate](module-07-evaluation-and-testing.md#76-task-success-rate)
+- [x] 7.7 [Red Teaming](module-07-evaluation-and-testing.md#77-red-teaming)
 
 ### 8. Observability
 
