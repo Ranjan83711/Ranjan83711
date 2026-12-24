@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**28 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**35 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -141,13 +141,13 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ### 5. Context Engineering
 
-- [ ] 5.1 Retrieval-Augmented Generation (RAG)
-- [ ] 5.2 Ranking and Reranking
-- [ ] 5.3 Context Trimming
-- [ ] 5.4 Context Compaction
-- [ ] 5.5 Token Budget Management
-- [ ] 5.6 Prompt Templates
-- [ ] 5.7 Few-Shot Learning
+- [x] 5.1 [Retrieval-Augmented Generation (RAG)](module-05-context-engineering.md#51-retrieval-augmented-generation-rag)
+- [x] 5.2 [Ranking and Reranking](module-05-context-engineering.md#52-ranking-and-reranking)
+- [x] 5.3 [Context Trimming](module-05-context-engineering.md#53-context-trimming)
+- [x] 5.4 [Context Compaction](module-05-context-engineering.md#54-context-compaction)
+- [x] 5.5 [Token Budget Management](module-05-context-engineering.md#55-token-budget-management)
+- [x] 5.6 [Prompt Templates](module-05-context-engineering.md#56-prompt-templates)
+- [x] 5.7 [Few-Shot Learning](module-05-context-engineering.md#57-few-shot-learning)
 
 ### 6. Orchestration
 
