@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**35 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**42 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -151,13 +151,13 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ### 6. Orchestration
 
-- [ ] 6.1 Workflows
-- [ ] 6.2 Routers
-- [ ] 6.3 Handoffs
-- [ ] 6.4 Sub-agents
-- [ ] 6.5 Agent-to-Agent Communication (A2A)
-- [ ] 6.6 State Management
-- [ ] 6.7 Parallel Execution
+- [x] 6.1 [Workflows](module-06-orchestration.md#61-workflows)
+- [x] 6.2 [Routers](module-06-orchestration.md#62-routers)
+- [x] 6.3 [Handoffs](module-06-orchestration.md#63-handoffs)
+- [x] 6.4 [Sub-agents](module-06-orchestration.md#64-sub-agents)
+- [x] 6.5 [Agent-to-Agent Communication (A2A)](module-06-orchestration.md#65-agent-to-agent-communication-a2a)
+- [x] 6.6 [State Management](module-06-orchestration.md#66-state-management)
+- [x] 6.7 [Parallel Execution](module-06-orchestration.md#67-parallel-execution)
 
 ### 7. Evaluation and Testing
 
