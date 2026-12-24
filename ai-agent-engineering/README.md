@@ -97,7 +97,7 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ## 7. Chapter index and progress tracker
 
-**21 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
+**28 of 77 chapters complete.** Each module closes with a revision sheet, mini-project, and assessment after its seventh chapter.
 
 ### 1. Task Framing
 
@@ -131,13 +131,13 @@ PostgreSQL stores case history, versioned policies, and durable review state. Re
 
 ### 4. Memory Design
 
-- [ ] 4.1 Short-Term Memory
-- [ ] 4.2 Long-Term Memory
-- [ ] 4.3 Episodic Memory
-- [ ] 4.4 Semantic Memory
-- [ ] 4.5 Memory Summarization
-- [ ] 4.6 Forgetting Mechanisms
-- [ ] 4.7 User Profiles
+- [x] 4.1 [Short-Term Memory](module-04-memory-design.md#41-short-term-memory)
+- [x] 4.2 [Long-Term Memory](module-04-memory-design.md#42-long-term-memory)
+- [x] 4.3 [Episodic Memory](module-04-memory-design.md#43-episodic-memory)
+- [x] 4.4 [Semantic Memory](module-04-memory-design.md#44-semantic-memory)
+- [x] 4.5 [Memory Summarization](module-04-memory-design.md#45-memory-summarization)
+- [x] 4.6 [Forgetting Mechanisms](module-04-memory-design.md#46-forgetting-mechanisms)
+- [x] 4.7 [User Profiles](module-04-memory-design.md#47-user-profiles)
 
 ### 5. Context Engineering
 
